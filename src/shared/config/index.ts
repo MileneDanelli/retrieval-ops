@@ -1,2 +1,1 @@
-// Runtime configuration exports belong here.
-
+export { maxUploadSizeBytes, maxUploadSizeMb } from "./upload";
