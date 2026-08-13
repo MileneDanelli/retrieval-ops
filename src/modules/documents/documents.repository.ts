@@ -5,10 +5,13 @@ import { documents } from "@/infrastructure/database/schema";
 
 import type { Document, NewDocument } from "./documents.types";
 
+type DocumentStatus = Document["status"];
+
 export interface DocumentsRepositoryContract {
   create(input: NewDocument): Promise<Document>;
   findAll(): Promise<Document[]>;
   findById(id: string): Promise<Document | null>;
+  updateStatus(id: string, status: DocumentStatus): Promise<Document | null>;
 }
 
 export class DocumentsRepository implements DocumentsRepositoryContract {
@@ -32,6 +35,19 @@ export class DocumentsRepository implements DocumentsRepositoryContract {
       .from(documents)
       .where(eq(documents.id, id))
       .limit(1);
+
+    return document ?? null;
+  }
+
+  async updateStatus(
+    id: string,
+    status: DocumentStatus,
+  ): Promise<Document | null> {
+    const [document] = await db
+      .update(documents)
+      .set({ status })
+      .where(eq(documents.id, id))
+      .returning();
 
     return document ?? null;
   }

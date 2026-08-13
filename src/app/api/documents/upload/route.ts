@@ -1,4 +1,5 @@
 import {
+  DocumentIngestionEnqueueError,
   documentsService,
   uploadDocumentInputSchema,
 } from "@/modules/documents";
@@ -45,6 +46,18 @@ export async function POST(request: Request) {
 
     return Response.json({ data: document }, { status: 201 });
   } catch (error) {
+    if (error instanceof DocumentIngestionEnqueueError) {
+      console.error("Failed to enqueue document ingestion", error);
+
+      return Response.json(
+        {
+          error:
+            "The document was stored but could not be queued for ingestion",
+        },
+        { status: 503 },
+      );
+    }
+
     console.error("Failed to upload document", error);
 
     return Response.json(

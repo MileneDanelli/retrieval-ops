@@ -1,11 +1,16 @@
 import type { FileStorage } from "@/infrastructure/storage";
 import { localFileStorage } from "@/infrastructure/storage";
+import type { IngestionQueue } from "@/modules/ingestion/ingestion.types";
+import { ingestionQueue } from "@/modules/ingestion/ingestion.queue";
 
 import type {
   CreateDocumentInput,
   UploadDocumentInput,
 } from "./documents.dto";
-import { DocumentNotFoundError } from "./documents.errors";
+import {
+  DocumentIngestionEnqueueError,
+  DocumentNotFoundError,
+} from "./documents.errors";
 import {
   documentsRepository,
   type DocumentsRepositoryContract,
@@ -16,6 +21,7 @@ export class DocumentsService {
   constructor(
     private readonly repository: DocumentsRepositoryContract,
     private readonly fileStorage: FileStorage,
+    private readonly ingestionQueue: IngestionQueue,
   ) {}
 
   async createDocument(input: CreateDocumentInput): Promise<Document> {
@@ -30,8 +36,10 @@ export class DocumentsService {
       originalName: file.name,
     });
 
+    let document: Document;
+
     try {
-      return await this.repository.create({
+      document = await this.repository.create({
         name: file.name,
         mimeType: file.type,
         size: file.size,
@@ -46,6 +54,25 @@ export class DocumentsService {
 
       throw error;
     }
+
+    try {
+      await this.ingestionQueue.enqueue({ documentId: document.id });
+    } catch (error) {
+      try {
+        await this.repository.updateStatus(document.id, "FAILED");
+      } catch (statusError) {
+        console.error(
+          "Failed to mark an unqueued document as failed",
+          statusError,
+        );
+      }
+
+      throw new DocumentIngestionEnqueueError(document.id, {
+        cause: error,
+      });
+    }
+
+    return document;
   }
 
   async listDocuments(): Promise<Document[]> {
@@ -61,9 +88,35 @@ export class DocumentsService {
 
     return document;
   }
+
+  async markDocumentProcessing(id: string): Promise<Document> {
+    return this.updateDocumentStatus(id, "PROCESSING");
+  }
+
+  async markDocumentIndexed(id: string): Promise<Document> {
+    return this.updateDocumentStatus(id, "INDEXED");
+  }
+
+  async markDocumentFailed(id: string): Promise<Document> {
+    return this.updateDocumentStatus(id, "FAILED");
+  }
+
+  private async updateDocumentStatus(
+    id: string,
+    status: Document["status"],
+  ): Promise<Document> {
+    const document = await this.repository.updateStatus(id, status);
+
+    if (!document) {
+      throw new DocumentNotFoundError(id);
+    }
+
+    return document;
+  }
 }
 
 export const documentsService = new DocumentsService(
   documentsRepository,
   localFileStorage,
+  ingestionQueue,
 );

@@ -6,6 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "worker:dev": "tsx --env-file=.env watch src/worker/index.ts",
+    "worker:start": "tsx --env-file=.env src/worker/index.ts",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "db:generate": "node --env-file=.env node_modules/drizzle-kit/bin.cjs generate",
@@ -13,7 +15,9 @@
     "db:studio": "node --env-file=.env node_modules/drizzle-kit/bin.cjs studio"
   },
   "dependencies": {
+    "bullmq": "^6.1.0",
     "drizzle-orm": "^0.45.2",
+    "ioredis": "^6.0.0",
     "next": "16.3.0",
     "postgres": "^3.4.9",
     "react": "19.2.8",
@@ -30,6 +34,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.0",
     "tailwindcss": "^4",
+    "tsx": "^4.23.12",
     "typescript": "^5"
   },
   "packageManager": "pnpm@11.21.0"

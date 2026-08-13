@@ -4,3 +4,10 @@ export class DocumentNotFoundError extends Error {
     this.name = "DocumentNotFoundError";
   }
 }
+
+export class DocumentIngestionEnqueueError extends Error {
+  constructor(documentId: string, options?: ErrorOptions) {
+    super(`Could not enqueue document ${documentId} for ingestion`, options);
+    this.name = "DocumentIngestionEnqueueError";
+  }
+}

@@ -1,2 +1,2 @@
-export { db } from "./client";
+export { closeDatabase, db } from "./client";
 export { documentStatusEnum, documents } from "./schema";
