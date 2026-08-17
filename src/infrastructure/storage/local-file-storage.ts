@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 
 import type {
@@ -47,6 +47,10 @@ export class LocalFileStorage implements FileStorage {
 
   async remove(storageKey: string): Promise<void> {
     await unlink(this.resolveStorageKey(storageKey));
+  }
+
+  async read(storageKey: string): Promise<Uint8Array> {
+    return readFile(this.resolveStorageKey(storageKey));
   }
 
   private resolveStorageKey(storageKey: string): string {

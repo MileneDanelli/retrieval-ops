@@ -2,9 +2,9 @@ import { Worker } from "bullmq";
 
 import { closeDatabase } from "@/infrastructure/database";
 import { createWorkerRedisConnection } from "@/infrastructure/redis";
-import { documentsService } from "@/modules/documents";
 import {
   DOCUMENT_INGESTION_QUEUE_NAME,
+  documentIngestionService,
   type DocumentIngestionJobData,
 } from "@/modules/ingestion";
 
@@ -15,24 +15,10 @@ const worker = new Worker<DocumentIngestionJobData>(
     const { documentId } = job.data;
 
     try {
-      await documentsService.getDocumentById(documentId);
-      await documentsService.markDocumentProcessing(documentId);
       console.info(`Document ingestion started: ${documentId}`);
-
-      await new Promise((resolve) => setTimeout(resolve, 250));
-
-      await documentsService.markDocumentIndexed(documentId);
-      console.info(`Document ingestion completed: ${documentId}`);
+      const metrics = await documentIngestionService.ingest(documentId);
+      console.info("Document ingestion completed", metrics);
     } catch (error) {
-      try {
-        await documentsService.markDocumentFailed(documentId);
-      } catch (statusError) {
-        console.error(
-          `Could not mark document ${documentId} as failed`,
-          statusError,
-        );
-      }
-
       console.error(`Document ingestion failed: ${documentId}`, error);
       throw error;
     }
