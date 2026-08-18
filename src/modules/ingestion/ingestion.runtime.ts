@@ -1,4 +1,4 @@
-import { OpenAIEmbeddingProvider } from "@/infrastructure/embeddings";
+import { OpenRouterEmbeddingProvider } from "@/infrastructure/embeddings";
 import { localFileStorage } from "@/infrastructure/storage";
 import { QdrantVectorStore } from "@/infrastructure/vector-store";
 import { documentsService } from "@/modules/documents/documents.service";
@@ -13,7 +13,7 @@ import { DocumentIngestionService } from "./ingestion.service";
 
 const embeddingConfig = getEmbeddingConfig();
 const embeddingsService = new EmbeddingsService(
-  new OpenAIEmbeddingProvider(embeddingConfig),
+  new OpenRouterEmbeddingProvider(embeddingConfig),
 );
 const vectorStore = new QdrantVectorStore(getQdrantConfig());
 

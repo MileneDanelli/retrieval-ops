@@ -21,6 +21,8 @@ export type IngestionMetrics = {
   averageChunkSize: number;
   embeddingModel: string;
   embeddingDimensions: number;
+  collection: string;
+  deletedExistingPoints: number;
   indexingDurationMs: number;
   totalIngestionDurationMs: number;
 };
@@ -72,7 +74,10 @@ export class DocumentIngestionService {
       const indexingStartedAt = performance.now();
 
       await this.vectorStore.ensureCollection(dimensions);
-      await this.vectorStore.replaceDocumentPoints(document.id, points);
+      const indexResult = await this.vectorStore.replaceDocumentPoints(
+        document.id,
+        points,
+      );
 
       const indexingDurationMs = Math.round(
         performance.now() - indexingStartedAt,
@@ -91,6 +96,8 @@ export class DocumentIngestionService {
         ),
         embeddingModel: this.embeddings.getModel(),
         embeddingDimensions: dimensions,
+        collection: indexResult.collection,
+        deletedExistingPoints: indexResult.deletedExistingPoints,
         indexingDurationMs,
         totalIngestionDurationMs: Math.round(
           performance.now() - ingestionStartedAt,

@@ -100,6 +100,15 @@ class MemoryVectorStore implements VectorStore {
     }
 
     this.points = points;
+
+    return {
+      collection: "test_collection",
+      deletedExistingPoints: 0,
+    };
+  }
+
+  async search() {
+    return [];
   }
 }
 
@@ -151,6 +160,8 @@ test("returns ingestion metrics and marks valid text indexed", async () => {
   assert.ok(metrics.chunkCount > 0);
   assert.equal(metrics.embeddingModel, "test-model");
   assert.equal(metrics.embeddingDimensions, 3);
+  assert.equal(metrics.collection, "test_collection");
+  assert.equal(metrics.deletedExistingPoints, 0);
   assert.equal(vectorStore.points.length, metrics.chunkCount);
   assert.deepEqual(documents.statuses, ["PROCESSING", "INDEXED"]);
 });

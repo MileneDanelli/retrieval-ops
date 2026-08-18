@@ -5,5 +5,8 @@ export {
 export type {
   VectorPoint,
   VectorPointPayload,
+  VectorIndexResult,
+  VectorSearchInput,
+  VectorSearchResult,
   VectorStore,
 } from "./vector-store";

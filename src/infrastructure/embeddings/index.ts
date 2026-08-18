@@ -1,4 +1,4 @@
 export {
-  OpenAIEmbeddingProvider,
-  type OpenAIEmbeddingProviderOptions,
-} from "./openai-embedding-provider";
+  OpenRouterEmbeddingProvider,
+  type OpenRouterEmbeddingProviderOptions,
+} from "./openrouter-embedding-provider";
