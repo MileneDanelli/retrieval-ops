@@ -27,6 +27,13 @@ The runner executes cases sequentially to avoid unnecessary provider bursts.
 measurable. Set `RETRIEVAL_EVAL_WRITE_RESULTS=true` to write a gitignored report
 to `evaluation/results/retrieval.json`. The report excludes chunk content.
 
+Set `RETRIEVAL_EVAL_ERROR_ANALYSIS=true` to print rank comparisons for relevant
+cases where vector and reranked ranks differ. Setting
+`RETRIEVAL_EVAL_CONTENT_PREVIEWS=true` is sufficient to enable that analysis and
+adds whitespace-normalized, maximum 200-character previews in the interactive
+terminal only. Content is never added to the generated JSON report by these
+flags.
+
 Each run evaluates the same cases twice: vector-only retrieval and vector
 retrieval followed by reranking. Reranking must be configured with
 `RERANK_MODEL`; `RETRIEVAL_CANDIDATE_K` controls the Qdrant candidate pool while

@@ -1,45 +1,20 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { z } from "zod";
-
 import { createRetrievalService } from "../../src/modules/retrieval";
 
 import { compareEvaluationResults } from "./comparison";
+import { parseEvaluationConfig } from "./config";
 import {
   createRetrievalEvaluationDataset,
   type EvaluationCategory,
 } from "./dataset";
+import { analyzeRankingErrors, type ErrorAnalysisCase } from "./error-analysis";
 import {
   calculateEvaluationMetrics,
   isExpectedMatch,
   type EvaluationCaseResult,
 } from "./metrics";
-
-const configSchema = z.object({
-  documentId: z.uuid(),
-  topK: z.coerce.number().int().min(5).max(100).default(10),
-  writeResults: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((value) => value === "true"),
-});
-
-function getConfig() {
-  const parsed = configSchema.safeParse({
-    documentId: process.env.RETRIEVAL_EVAL_DOCUMENT_ID,
-    topK: process.env.RETRIEVAL_EVAL_TOP_K,
-    writeResults: process.env.RETRIEVAL_EVAL_WRITE_RESULTS,
-  });
-
-  if (!parsed.success) {
-    throw new Error(
-      "Invalid retrieval evaluation configuration. Set RETRIEVAL_EVAL_DOCUMENT_ID to an indexed document UUID and RETRIEVAL_EVAL_TOP_K to an integer from 5 to 100.",
-    );
-  }
-
-  return parsed.data;
-}
 
 function percentage(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
@@ -115,6 +90,45 @@ function comparisonRow(
   return `${label.padEnd(24)}${vector.padStart(12)}${reranked.padStart(14)}`;
 }
 
+function preview(content: string): string {
+  const normalized = content.replace(/\s+/g, " ").trim();
+  return normalized.length <= 200
+    ? normalized
+    : `${normalized.slice(0, 197)}...`;
+}
+
+function printErrorCase(
+  item: ErrorAnalysisCase,
+  includeContentPreviews: boolean,
+): void {
+  console.log(`\nCase: ${item.queryId}`);
+  console.log(`Category: ${item.category}`);
+  console.log(`Classification: ${item.change.toUpperCase()}`);
+  console.log(`Expected chunks: [${item.expectedChunkIndexes.join(", ")}]`);
+  console.log(
+    `\nVector first relevant rank: ${item.vectorFirstRelevantRank ?? "not found"}`,
+  );
+  console.log(
+    `Reranked first relevant rank: ${item.rerankedFirstRelevantRank ?? "not found"}`,
+  );
+  if (item.vectorHitAt1Lost) console.log("VECTOR_HIT1_LOST");
+  if (item.vectorHitAt1Recovered) console.log("VECTOR_HIT1_RECOVERED");
+  console.log("Vector top 5:");
+  for (const [index, result] of item.vectorTop5.entries()) {
+    console.log(
+      `#${index + 1} chunk ${result.chunkIndex} vectorScore=${decimal(result.vectorScore)}`,
+    );
+    if (includeContentPreviews) console.log(`   "${preview(result.content)}"`);
+  }
+  console.log("\nReranked top 5:");
+  for (const [index, result] of item.rerankedTop5.entries()) {
+    console.log(
+      `#${index + 1} chunk ${result.chunkIndex} vectorScore=${decimal(result.vectorScore)} rerankerScore=${result.rerankerScore === undefined ? "n/a" : decimal(result.rerankerScore)}`,
+    );
+    if (includeContentPreviews) console.log(`   "${preview(result.content)}"`);
+  }
+}
+
 async function evaluate(
   service: ReturnType<typeof createRetrievalService>,
   dataset: ReturnType<typeof createRetrievalEvaluationDataset>,
@@ -134,7 +148,7 @@ async function evaluate(
 }
 
 async function main(): Promise<void> {
-  const config = getConfig();
+  const config = parseEvaluationConfig(process.env);
   const dataset = createRetrievalEvaluationDataset({
     documentId: config.documentId,
   });
@@ -177,6 +191,26 @@ async function main(): Promise<void> {
   )) {
     console.log(
       `${item.evaluationCase.id}: [${item.results.map(({ score }) => decimal(score)).join(", ")}]`,
+    );
+  }
+
+  if (config.errorAnalysis) {
+    const analysis = analyzeRankingErrors(vectorResults, rerankedResults);
+    console.log("\nReranking Error Analysis");
+
+    for (const item of analysis.cases.filter(
+      ({ change }) => change !== "unchanged",
+    )) {
+      printErrorCase(item, config.contentPreviews);
+    }
+
+    console.log("\nError Analysis Summary\n");
+    console.log(`Improved: ${analysis.summary.improved}`);
+    console.log(`Unchanged: ${analysis.summary.unchanged}`);
+    console.log(`Worsened: ${analysis.summary.worsened}`);
+    console.log(`Vector Hit@1 lost: ${analysis.summary.vectorHitAt1Lost}`);
+    console.log(
+      `Vector Hit@1 recovered: ${analysis.summary.vectorHitAt1Recovered}`,
     );
   }
 
