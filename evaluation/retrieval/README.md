@@ -1,56 +1,77 @@
 # Retrieval evaluation
 
 This harness evaluates `RetrievalService` directly against a manually labeled
-dataset. It does not call the HTTP endpoint and does not change production
-retrieval behavior.
+dataset. It runs the same cases through vector-only and reranked retrieval and
+does not change production behavior.
 
-## Corpus and cases
+## Ground truth and graded relevance
 
-Set `RETRIEVAL_EVAL_DOCUMENT_ID` to the UUID of the indexed document represented
-by the labels in `dataset.ts`. All corpus references are injected there from this
-single configuration value. Each case has a stable ID, query, category, and
-optionally an expected document ID and expected chunk indexes. A case without an
-expected document or chunk is treated as irrelevant.
+Ground truth is the human-reviewed set of chunks that answer a query. It lives
+in `dataset.ts` as `relevantChunks`:
 
-The included labels describe the current CV evaluation corpus. If the corpus or
-chunking changes, update the queries and expected chunk indexes together. Add a
-case by appending one object to `createRetrievalEvaluationDataset`.
+```ts
+relevantChunks: [
+  { chunkIndex: 2, relevance: 3 }, // highly relevant
+  { chunkIndex: 1, relevance: 2 }, // relevant
+  { chunkIndex: 9, relevance: 1 }, // somewhat relevant
+]
+```
 
-## Run
+The scale is 0 (irrelevant), 1 (somewhat relevant), 2 (relevant), and 3
+(highly relevant). Missing chunks have relevance 0. `expectedChunkIndexes` is
+temporarily accepted as binary relevance 1, but the dataset uses
+`relevantChunks` as its primary source of truth.
+
+Incomplete ground truth can make a good result look wrong. A reranker score or
+position is evidence to review a chunk, never evidence for assigning its label.
+Read the query and actual chunk content, then edit `relevantChunks` manually.
+
+## Review labels
+
+Set the indexed corpus UUID and run:
+
+```bash
+RETRIEVAL_EVAL_REVIEW=true pnpm eval:retrieval
+```
+
+For every relevant query, review mode prints the union of vector and reranked
+candidates with chunk index, current judgment, vector rank, reranked rank, and a
+maximum 200-character content preview. Pay particular attention to
+`direct-nodejs`, `paraphrase-delivery-cycle`, and `paraphrase-mentoring`.
+
+After reading the candidates, update that case's `relevantChunks` in
+`dataset.ts`. Do not derive labels from vector or reranker scores. Re-run review
+mode until the candidate pool is judged, then run `pnpm eval:retrieval` again.
+
+## Metrics
+
+- Hit@K is 1 when any chunk with relevance greater than zero appears in the
+  first K results. It treats relevance 1 and relevance 3 equally.
+- Reciprocal rank is `1 / rank` of the first result with relevance greater than
+  zero. MRR averages it across relevant cases.
+- DCG@K is `sum((2^relevance - 1) / log2(rank + 1))` for ranks 1 through K.
+- IDCG@K applies the same calculation to the ideal descending relevance order.
+- nDCG@K is `DCG@K / IDCG@K`. A document-only case with no chunk judgments has
+  IDCG zero, so its nDCG is reported as unavailable and excluded from nDCG
+  averages. Irrelevant queries likewise have no relevance-ranking metrics.
+
+For example, relevance `[3, 1]` has DCG@2 of
+`7/log2(2) + 1/log2(3) = 7.631`. Reversing it gives
+`1/log2(2) + 7/log2(3) = 5.417`, so nDCG is `5.417 / 7.631 = 0.710`.
+
+nDCG is particularly useful for reranking because it rewards putting the most
+useful relevant chunks first, whereas Hit@K only asks whether any relevant chunk
+was found.
+
+## Run and output
 
 ```bash
 RETRIEVAL_EVAL_DOCUMENT_ID=<indexed-document-uuid> pnpm eval:retrieval
 ```
 
-The runner executes cases sequentially to avoid unnecessary provider bursts.
-`RETRIEVAL_EVAL_TOP_K` defaults to 10 and must be at least 5 so Hit@5 is
-measurable. Set `RETRIEVAL_EVAL_WRITE_RESULTS=true` to write a gitignored report
-to `evaluation/results/retrieval.json`. The report excludes chunk content.
-
-Set `RETRIEVAL_EVAL_ERROR_ANALYSIS=true` to print rank comparisons for relevant
-cases where vector and reranked ranks differ. Setting
-`RETRIEVAL_EVAL_CONTENT_PREVIEWS=true` is sufficient to enable that analysis and
-adds whitespace-normalized, maximum 200-character previews in the interactive
-terminal only. Content is never added to the generated JSON report by these
-flags.
-
-Each run evaluates the same cases twice: vector-only retrieval and vector
-retrieval followed by reranking. Reranking must be configured with
-`RERANK_MODEL`; `RETRIEVAL_CANDIDATE_K` controls the Qdrant candidate pool while
-the evaluation top K controls how many final results are scored.
-
-## Metric semantics
-
-- A result matches when its document ID matches, and its chunk index also matches
-  when expected chunk indexes are supplied.
-- Hit@K is the fraction of relevant cases with at least one match in the first K
-  results. Irrelevant cases are excluded from its denominator.
-- Reciprocal rank is `1 / rank` for the first matching expected chunk, or zero
-  when none is found. MRR averages this over relevant cases.
-- Relevant and irrelevant top-1 averages use the returned top score; a case with
-  no result contributes zero. Vector and reranker score averages are reported
-  separately because their scales are not interchangeable.
-- Mean latency is the arithmetic mean of complete service-call latency. p95 uses
-  the nearest-rank method (`ceil(0.95 * count)`).
-- Irrelevant cases print every returned top-K score. These observations are for
-  later threshold analysis only; the harness applies no threshold.
+`RETRIEVAL_EVAL_TOP_K` defaults to 10. Set
+`RETRIEVAL_EVAL_ERROR_ANALYSIS=true` for nDCG-based reranking comparisons.
+Setting `RETRIEVAL_EVAL_CONTENT_PREVIEWS=true` also enables analysis and adds
+local terminal previews. Set `RETRIEVAL_EVAL_WRITE_RESULTS=true` to write the
+gitignored `evaluation/results/retrieval.json` report. JSON output includes
+judgments, metrics, ranks, and scores, but never chunk content.

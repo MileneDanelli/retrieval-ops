@@ -35,3 +35,11 @@ test("rejects ambiguous boolean environment values", () => {
     /boolean flags explicitly to true or false/,
   );
 });
+
+test("parses local ground-truth review mode explicitly", () => {
+  const config = parseEvaluationConfig({
+    RETRIEVAL_EVAL_DOCUMENT_ID: documentId,
+    RETRIEVAL_EVAL_REVIEW: "true",
+  });
+  assert.equal(config.reviewMode, true);
+});

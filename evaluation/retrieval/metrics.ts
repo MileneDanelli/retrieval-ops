@@ -18,6 +18,8 @@ export interface CategoryMetrics {
   hitAt3: number | null;
   hitAt5: number | null;
   mrr: number | null;
+  ndcgAt3: number | null;
+  ndcgAt5: number | null;
   averageTop1Score: number;
 }
 
@@ -28,6 +30,8 @@ export interface EvaluationMetrics {
   hitAt3: number;
   hitAt5: number;
   mrr: number;
+  ndcgAt3: number | null;
+  ndcgAt5: number | null;
   relevantTop1AverageScore: number;
   irrelevantTop1AverageScore: number;
   relevantTop1AverageRerankerScore: number | null;
@@ -42,8 +46,25 @@ export function isRelevantCase(
 ): boolean {
   return Boolean(
     evaluationCase.expectedDocumentId ||
-      evaluationCase.expectedChunkIndexes?.length,
+      evaluationCase.expectedChunkIndexes?.length ||
+      evaluationCase.relevantChunks?.some(({ relevance }) => relevance > 0),
   );
+}
+
+export function relevanceForChunk(
+  evaluationCase: RetrievalEvaluationCase,
+  result: Pick<RetrievalResult, "documentId" | "chunkIndex">,
+): number {
+  if (
+    evaluationCase.expectedDocumentId &&
+    result.documentId !== evaluationCase.expectedDocumentId
+  ) return 0;
+
+  const judgment = evaluationCase.relevantChunks?.find(
+    ({ chunkIndex }) => chunkIndex === result.chunkIndex,
+  );
+  if (judgment) return judgment.relevance;
+  return evaluationCase.expectedChunkIndexes?.includes(result.chunkIndex) ? 1 : 0;
 }
 
 export function isExpectedMatch(
@@ -61,8 +82,58 @@ export function isExpectedMatch(
     return false;
   }
 
-  const expectedChunks = evaluationCase.expectedChunkIndexes;
-  return !expectedChunks?.length || expectedChunks.includes(result.chunkIndex);
+  const hasChunkJudgments = Boolean(
+    evaluationCase.relevantChunks?.length ||
+      evaluationCase.expectedChunkIndexes?.length,
+  );
+  return hasChunkJudgments
+    ? relevanceForChunk(evaluationCase, result) > 0
+    : Boolean(evaluationCase.expectedDocumentId);
+}
+
+export function discountedCumulativeGain(
+  relevances: number[],
+  k: number,
+): number {
+  if (!Number.isInteger(k) || k <= 0) throw new Error("k must be a positive integer");
+  return relevances.slice(0, k).reduce(
+    (total, relevance, index) =>
+      total + (2 ** relevance - 1) / Math.log2(index + 2),
+    0,
+  );
+}
+
+export function idealDiscountedCumulativeGain(
+  evaluationCase: RetrievalEvaluationCase,
+  k: number,
+): number {
+  const relevances: number[] = (evaluationCase.relevantChunks ?? []).map(
+    ({ relevance }) => relevance,
+  );
+  if (!relevances.length) {
+    relevances.push(
+      ...(evaluationCase.expectedChunkIndexes ?? []).map(() => 1),
+    );
+  }
+  return discountedCumulativeGain(
+    relevances.toSorted((left, right) => right - left),
+    k,
+  );
+}
+
+export function normalizedDiscountedCumulativeGain(
+  result: EvaluationCaseResult,
+  k: number,
+): number | null {
+  const ideal = idealDiscountedCumulativeGain(result.evaluationCase, k);
+  if (ideal === 0) return null;
+  const actual = discountedCumulativeGain(
+    result.results.map((candidate) =>
+      relevanceForChunk(result.evaluationCase, candidate),
+    ),
+    k,
+  );
+  return actual / ideal;
 }
 
 export function reciprocalRank(result: EvaluationCaseResult): number {
@@ -108,6 +179,11 @@ function average(values: number[]): number {
     : values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
+function averageNullable(values: Array<number | null>): number | null {
+  const present = values.filter((value): value is number => value !== null);
+  return present.length ? average(present) : null;
+}
+
 function top1Score(result: EvaluationCaseResult): number {
   return result.results[0]?.score ?? 0;
 }
@@ -136,6 +212,12 @@ function summarizeCategory(
     hitAt3: relevant.length ? average(relevant.map((item) => hitAtK(item, 3))) : null,
     hitAt5: relevant.length ? average(relevant.map((item) => hitAtK(item, 5))) : null,
     mrr: relevant.length ? meanReciprocalRank(relevant) : null,
+    ndcgAt3: averageNullable(
+      relevant.map((item) => normalizedDiscountedCumulativeGain(item, 3)),
+    ),
+    ndcgAt5: averageNullable(
+      relevant.map((item) => normalizedDiscountedCumulativeGain(item, 5)),
+    ),
     averageTop1Score: average(results.map(top1Score)),
   };
 }
@@ -164,6 +246,12 @@ export function calculateEvaluationMetrics(
     hitAt3: average(relevant.map((item) => hitAtK(item, 3))),
     hitAt5: average(relevant.map((item) => hitAtK(item, 5))),
     mrr: meanReciprocalRank(results),
+    ndcgAt3: averageNullable(
+      relevant.map((item) => normalizedDiscountedCumulativeGain(item, 3)),
+    ),
+    ndcgAt5: averageNullable(
+      relevant.map((item) => normalizedDiscountedCumulativeGain(item, 5)),
+    ),
     relevantTop1AverageScore: average(relevant.map(top1Score)),
     irrelevantTop1AverageScore: average(irrelevant.map(top1Score)),
     relevantTop1AverageRerankerScore: averageRerankerScore(relevant),

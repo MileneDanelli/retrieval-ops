@@ -35,6 +35,10 @@ test("compares metrics for the same labeled cases", () => {
 
   assert.equal(comparison.vector.hitAt1, 0);
   assert.equal(comparison.reranked.hitAt1, 1);
+  assert.ok(
+    (comparison.reranked.ndcgAt3 ?? 0) >
+      (comparison.vector.ndcgAt3 ?? 0),
+  );
 });
 
 test("rejects comparisons using different datasets", () => {

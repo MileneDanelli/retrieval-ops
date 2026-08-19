@@ -11,11 +11,13 @@ const configSchema = z.object({
   writeResults: booleanEnvironmentValue,
   errorAnalysis: booleanEnvironmentValue,
   contentPreviews: booleanEnvironmentValue,
+  reviewMode: booleanEnvironmentValue,
 });
 
 export type RetrievalEvaluationConfig = z.infer<typeof configSchema> & {
   errorAnalysis: boolean;
   contentPreviews: boolean;
+  reviewMode: boolean;
 };
 
 export function parseEvaluationConfig(
@@ -27,6 +29,7 @@ export function parseEvaluationConfig(
     writeResults: environment.RETRIEVAL_EVAL_WRITE_RESULTS,
     errorAnalysis: environment.RETRIEVAL_EVAL_ERROR_ANALYSIS,
     contentPreviews: environment.RETRIEVAL_EVAL_CONTENT_PREVIEWS,
+    reviewMode: environment.RETRIEVAL_EVAL_REVIEW,
   });
 
   if (!parsed.success) {

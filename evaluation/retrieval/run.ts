@@ -13,6 +13,8 @@ import { analyzeRankingErrors, type ErrorAnalysisCase } from "./error-analysis";
 import {
   calculateEvaluationMetrics,
   isExpectedMatch,
+  isRelevantCase,
+  relevanceForChunk,
   type EvaluationCaseResult,
 } from "./metrics";
 
@@ -29,7 +31,7 @@ function categoryLine(
   metrics: ReturnType<typeof calculateEvaluationMetrics>["categories"][EvaluationCategory],
 ): string {
   const relevance = metrics.relevantCases
-    ? `Hit@1 ${percentage(metrics.hitAt1 ?? 0)}, Hit@3 ${percentage(metrics.hitAt3 ?? 0)}, MRR ${decimal(metrics.mrr ?? 0)}`
+    ? `Hit@1 ${percentage(metrics.hitAt1 ?? 0)}, MRR ${decimal(metrics.mrr ?? 0)}, nDCG@3 ${metrics.ndcgAt3 === null ? "n/a" : decimal(metrics.ndcgAt3)}, nDCG@5 ${metrics.ndcgAt5 === null ? "n/a" : decimal(metrics.ndcgAt5)}`
     : `top-1 avg ${decimal(metrics.averageTop1Score)}`;
   return `${category.padEnd(12)} ${metrics.cases} cases, ${relevance}`;
 }
@@ -71,9 +73,12 @@ function serializeCaseResults(caseResults: EvaluationCaseResult[]) {
           topResultScore: results[0]?.score ?? null,
           topKScores: results.map(({ score }) => score),
           results: results.map(
-            ({ id, score, documentId, chunkIndex, page }) => ({
+            ({ id, score, vectorScore, rerankerScore, documentId, chunkIndex, page }, index) => ({
+              rank: index + 1,
               id,
               score,
+              vectorScore,
+              ...(rerankerScore === undefined ? {} : { rerankerScore }),
               documentId,
               chunkIndex,
               ...(page === undefined ? {} : { page }),
@@ -111,21 +116,73 @@ function printErrorCase(
   console.log(
     `Reranked first relevant rank: ${item.rerankedFirstRelevantRank ?? "not found"}`,
   );
+  console.log(
+    `nDCG@5: vector=${item.vectorNdcgAt5 === null ? "n/a" : decimal(item.vectorNdcgAt5)} reranked=${item.rerankedNdcgAt5 === null ? "n/a" : decimal(item.rerankedNdcgAt5)}`,
+  );
   if (item.vectorHitAt1Lost) console.log("VECTOR_HIT1_LOST");
   if (item.vectorHitAt1Recovered) console.log("VECTOR_HIT1_RECOVERED");
   console.log("Vector top 5:");
   for (const [index, result] of item.vectorTop5.entries()) {
     console.log(
-      `#${index + 1} chunk ${result.chunkIndex} vectorScore=${decimal(result.vectorScore)}`,
+      `#${index + 1} chunk ${result.chunkIndex} relevance=${relevanceForChunkFromAnalysis(item, result)} vectorScore=${decimal(result.vectorScore)}`,
     );
     if (includeContentPreviews) console.log(`   "${preview(result.content)}"`);
   }
   console.log("\nReranked top 5:");
   for (const [index, result] of item.rerankedTop5.entries()) {
     console.log(
-      `#${index + 1} chunk ${result.chunkIndex} vectorScore=${decimal(result.vectorScore)} rerankerScore=${result.rerankerScore === undefined ? "n/a" : decimal(result.rerankerScore)}`,
+      `#${index + 1} chunk ${result.chunkIndex} relevance=${relevanceForChunkFromAnalysis(item, result)} vectorScore=${decimal(result.vectorScore)} rerankerScore=${result.rerankerScore === undefined ? "n/a" : decimal(result.rerankerScore)}`,
     );
     if (includeContentPreviews) console.log(`   "${preview(result.content)}"`);
+  }
+}
+
+function relevanceForChunkFromAnalysis(
+  item: ErrorAnalysisCase,
+  result: { chunkIndex: number },
+): number {
+  return item.relevanceJudgments.find(
+    ({ chunkIndex }) => chunkIndex === result.chunkIndex,
+  )?.relevance ?? 0;
+}
+
+function printReviewMode(
+  vectorResults: EvaluationCaseResult[],
+  rerankedResults: EvaluationCaseResult[],
+): void {
+  const rerankedById = new Map(
+    rerankedResults.map((result) => [result.evaluationCase.id, result]),
+  );
+  console.log("\nGround-truth Review\n");
+  for (const vector of vectorResults.filter(({ evaluationCase }) =>
+    isRelevantCase(evaluationCase),
+  )) {
+    const reranked = rerankedById.get(vector.evaluationCase.id);
+    if (!reranked) continue;
+    const candidates = new Map(
+      [...vector.results, ...reranked.results].map((result) => [
+        result.chunkIndex,
+        result,
+      ]),
+    );
+    console.log(`Case: ${vector.evaluationCase.id}`);
+    console.log(`Query: ${vector.evaluationCase.query}`);
+    console.log("Candidate chunks:");
+    for (const result of [...candidates.values()].toSorted(
+      (left, right) => left.chunkIndex - right.chunkIndex,
+    )) {
+      const vectorIndex = vector.results.findIndex(
+        ({ chunkIndex }) => chunkIndex === result.chunkIndex,
+      );
+      const rerankedIndex = reranked.results.findIndex(
+        ({ chunkIndex }) => chunkIndex === result.chunkIndex,
+      );
+      console.log(
+        `chunkIndex=${result.chunkIndex} relevance=${relevanceForChunk(vector.evaluationCase, result)} vectorRank=${vectorIndex < 0 ? "not found" : vectorIndex + 1} rerankedRank=${rerankedIndex < 0 ? "not found" : rerankedIndex + 1}`,
+      );
+      console.log(`  "${preview(result.content)}"`);
+    }
+    console.log("");
   }
 }
 
@@ -173,6 +230,8 @@ async function main(): Promise<void> {
   console.log(comparisonRow("Hit@3", percentage(vector.hitAt3), percentage(reranked.hitAt3)));
   console.log(comparisonRow("Hit@5", percentage(vector.hitAt5), percentage(reranked.hitAt5)));
   console.log(comparisonRow("MRR", decimal(vector.mrr), decimal(reranked.mrr)));
+  console.log(comparisonRow("nDCG@3", vector.ndcgAt3 === null ? "n/a" : decimal(vector.ndcgAt3), reranked.ndcgAt3 === null ? "n/a" : decimal(reranked.ndcgAt3)));
+  console.log(comparisonRow("nDCG@5", vector.ndcgAt5 === null ? "n/a" : decimal(vector.ndcgAt5), reranked.ndcgAt5 === null ? "n/a" : decimal(reranked.ndcgAt5)));
   console.log(comparisonRow("Relevant top-1 score", decimal(vector.relevantTop1AverageScore), decimal(reranked.relevantTop1AverageScore)));
   console.log(comparisonRow("Irrelevant top-1 score", decimal(vector.irrelevantTop1AverageScore), decimal(reranked.irrelevantTop1AverageScore)));
   console.log(comparisonRow("Relevant reranker score", "n/a", reranked.relevantTop1AverageRerankerScore === null ? "n/a" : decimal(reranked.relevantTop1AverageRerankerScore)));
@@ -212,6 +271,10 @@ async function main(): Promise<void> {
     console.log(
       `Vector Hit@1 recovered: ${analysis.summary.vectorHitAt1Recovered}`,
     );
+  }
+
+  if (config.reviewMode) {
+    printReviewMode(vectorResults, rerankedResults);
   }
 
   if (config.writeResults) {

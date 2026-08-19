@@ -1,7 +1,12 @@
 import type { RetrievalResult } from "../../src/modules/retrieval";
 
 import type { EvaluationCategory } from "./dataset";
-import { isExpectedMatch, isRelevantCase, type EvaluationCaseResult } from "./metrics";
+import {
+  isExpectedMatch,
+  isRelevantCase,
+  normalizedDiscountedCumulativeGain,
+  type EvaluationCaseResult,
+} from "./metrics";
 
 export type RankChange = "improved" | "unchanged" | "worsened";
 
@@ -9,8 +14,11 @@ export type ErrorAnalysisCase = {
   queryId: string;
   category: EvaluationCategory;
   expectedChunkIndexes: number[];
+  relevanceJudgments: Array<{ chunkIndex: number; relevance: number }>;
   vectorFirstRelevantRank: number | null;
   rerankedFirstRelevantRank: number | null;
+  vectorNdcgAt5: number | null;
+  rerankedNdcgAt5: number | null;
   change: RankChange;
   vectorHitAt1Lost: boolean;
   vectorHitAt1Recovered: boolean;
@@ -36,14 +44,14 @@ export function firstRelevantRank(result: EvaluationCaseResult): number | null {
   return index === -1 ? null : index + 1;
 }
 
-function classifyRankChange(
-  vectorRank: number | null,
-  rerankedRank: number | null,
+function classifyNdcgChange(
+  vectorNdcg: number | null,
+  rerankedNdcg: number | null,
 ): RankChange {
-  if (vectorRank === rerankedRank) return "unchanged";
-  if (rerankedRank === null) return "worsened";
-  if (vectorRank === null) return "improved";
-  return rerankedRank < vectorRank ? "improved" : "worsened";
+  if (vectorNdcg === null || rerankedNdcg === null) return "unchanged";
+  const difference = rerankedNdcg - vectorNdcg;
+  if (Math.abs(difference) < 1e-12) return "unchanged";
+  return difference > 0 ? "improved" : "worsened";
 }
 
 export function analyzeRankingErrors(
@@ -66,14 +74,28 @@ export function analyzeRankingErrors(
 
     const vectorRank = firstRelevantRank(vectorResult);
     const rerankedRank = firstRelevantRank(rerankedResult);
-    const change = classifyRankChange(vectorRank, rerankedRank);
+    const vectorNdcgAt5 = normalizedDiscountedCumulativeGain(vectorResult, 5);
+    const rerankedNdcgAt5 = normalizedDiscountedCumulativeGain(
+      rerankedResult,
+      5,
+    );
+    const change = classifyNdcgChange(vectorNdcgAt5, rerankedNdcgAt5);
     cases.push({
       queryId: vectorResult.evaluationCase.id,
       category: vectorResult.evaluationCase.category,
       expectedChunkIndexes:
-        vectorResult.evaluationCase.expectedChunkIndexes ?? [],
+        vectorResult.evaluationCase.relevantChunks?.map(
+          ({ chunkIndex }) => chunkIndex,
+        ) ?? vectorResult.evaluationCase.expectedChunkIndexes ?? [],
+      relevanceJudgments:
+        vectorResult.evaluationCase.relevantChunks ??
+        (vectorResult.evaluationCase.expectedChunkIndexes ?? []).map(
+          (chunkIndex) => ({ chunkIndex, relevance: 1 }),
+        ),
       vectorFirstRelevantRank: vectorRank,
       rerankedFirstRelevantRank: rerankedRank,
+      vectorNdcgAt5,
+      rerankedNdcgAt5,
       change,
       vectorHitAt1Lost: vectorRank === 1 && rerankedRank !== 1,
       vectorHitAt1Recovered: vectorRank !== 1 && rerankedRank === 1,

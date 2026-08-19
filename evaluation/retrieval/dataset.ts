@@ -9,6 +9,11 @@ export interface RetrievalEvaluationCase {
   id: string;
   query: string;
   expectedDocumentId?: string;
+  relevantChunks?: Array<{
+    chunkIndex: number;
+    relevance: 1 | 2 | 3;
+  }>;
+  /** Temporary compatibility for document-level or unmigrated binary labels. */
   expectedChunkIndexes?: number[];
   category: EvaluationCategory;
 }
@@ -25,21 +30,21 @@ export function createRetrievalEvaluationDataset(
       id: "direct-nodejs",
       query: "¿Qué experiencia o conocimientos tiene Milene con Node.js?",
       expectedDocumentId: corpus.documentId,
-      expectedChunkIndexes: [3],
+      relevantChunks: [{ chunkIndex: 3, relevance: 1 }],
       category: "direct",
     },
     {
       id: "direct-api-integrations",
       query: "¿Qué experiencia tiene integrando APIs?",
       expectedDocumentId: corpus.documentId,
-      expectedChunkIndexes: [1, 3, 8],
+      relevantChunks: [1, 3, 8].map((chunkIndex) => ({ chunkIndex, relevance: 1 as const })),
       category: "direct",
     },
     {
       id: "direct-technology-stack",
       query: "¿Cuál es el stack tecnológico principal de Milene?",
       expectedDocumentId: corpus.documentId,
-      expectedChunkIndexes: [1, 3],
+      relevantChunks: [1, 3].map((chunkIndex) => ({ chunkIndex, relevance: 1 as const })),
       category: "direct",
     },
     {
@@ -47,21 +52,26 @@ export function createRetrievalEvaluationDataset(
       query:
         "¿Ha participado en todo el ciclo de entrega de software y soporte en producción?",
       expectedDocumentId: corpus.documentId,
-      expectedChunkIndexes: [1, 4, 8],
+      relevantChunks: [1, 4, 8].map((chunkIndex) => ({ chunkIndex, relevance: 1 as const })),
       category: "paraphrase",
     },
     {
       id: "paraphrase-mentoring",
       query: "Describe su experiencia guiando técnicamente a otros desarrolladores.",
       expectedDocumentId: corpus.documentId,
-      expectedChunkIndexes: [1, 8],
+      relevantChunks: [
+        { chunkIndex: 2, relevance: 3 },
+        { chunkIndex: 4, relevance: 3 },
+        { chunkIndex: 1, relevance: 2 },
+        { chunkIndex: 8, relevance: 1 },
+      ],
       category: "paraphrase",
     },
     {
       id: "multilingual-english-backend",
       query: "What backend technologies and frameworks has Milene worked with?",
       expectedDocumentId: corpus.documentId,
-      expectedChunkIndexes: [1, 3],
+      relevantChunks: [1, 3].map((chunkIndex) => ({ chunkIndex, relevance: 1 as const })),
       category: "multilingual",
     },
     {
@@ -69,14 +79,14 @@ export function createRetrievalEvaluationDataset(
       query:
         "Quais experiências ela tem com integrações de APIs e sistemas governamentais?",
       expectedDocumentId: corpus.documentId,
-      expectedChunkIndexes: [8],
+      relevantChunks: [{ chunkIndex: 8, relevance: 1 }],
       category: "multilingual",
     },
     {
       id: "ambiguous-tools",
       query: "¿Qué herramientas utiliza?",
       expectedDocumentId: corpus.documentId,
-      expectedChunkIndexes: [3, 4],
+      relevantChunks: [3, 4].map((chunkIndex) => ({ chunkIndex, relevance: 1 as const })),
       category: "ambiguous",
     },
     {
