@@ -43,3 +43,13 @@ test("parses local ground-truth review mode explicitly", () => {
   });
   assert.equal(config.reviewMode, true);
 });
+
+test("accepts an optional synthetic Atlas evaluation document", () => {
+  const atlasDocumentId = "11111111-1111-4111-8111-111111111111";
+  const config = parseEvaluationConfig({
+    RETRIEVAL_EVAL_DOCUMENT_ID: documentId,
+    RETRIEVAL_EVAL_ATLAS_DOCUMENT_ID: atlasDocumentId,
+  });
+
+  assert.equal(config.atlasDocumentId, atlasDocumentId);
+});

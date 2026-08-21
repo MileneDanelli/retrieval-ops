@@ -164,6 +164,15 @@ test("passes documentId filters and preserves scores", async () => {
   assert.equal(results[0]?.rerankerScore, undefined);
 });
 
+test("reports vector mode when reranking is disabled", async () => {
+  const { service } = createService();
+
+  const execution = await service.searchWithMetadata({ query: "question" });
+
+  assert.equal(execution.metadata.mode, "vector");
+  assert.equal(execution.metadata.rerankingEnabled, false);
+});
+
 test("reranks a larger candidate set while preserving both scores", async () => {
   const candidates = [
     { id: "first", score: 0.8, documentId: "doc", chunkIndex: 1, content: "first" },
@@ -186,6 +195,33 @@ test("reranks a larger candidate set while preserving both scores", async () => 
   assert.equal(results[0]?.rerankerScore, 0.9);
 });
 
+test("reports reranked mode when reranking succeeds", async () => {
+  const candidates = [
+    {
+      id: "first",
+      score: 0.8,
+      documentId: "doc",
+      chunkIndex: 1,
+      content: "first",
+    },
+  ];
+  const { service } = createService(
+    new FakeVectorStore(candidates),
+    undefined,
+    1,
+    {
+      rerankingEnabled: true,
+      candidateK: 1,
+      rerankingService: new RerankingService(new FakeReranker([0])),
+    },
+  );
+
+  const execution = await service.searchWithMetadata({ query: "question" });
+
+  assert.equal(execution.metadata.mode, "reranked");
+  assert.equal(execution.metadata.rerankingEnabled, true);
+});
+
 test("falls back to vector ordering and logs reranker failures", async () => {
   loggedErrors.length = 0;
   const failure = new Error("Reranker unavailable");
@@ -206,6 +242,35 @@ test("falls back to vector ordering and logs reranker failures", async () => {
   assert.deepEqual(results.map(({ id }) => id), ["first"]);
   assert.equal(results[0]?.rerankerScore, undefined);
   assert.equal(loggedErrors.length, 1);
+});
+
+test("reports vector_fallback mode when reranking fails", async () => {
+  const candidates = [
+    {
+      id: "first",
+      score: 0.8,
+      documentId: "doc",
+      chunkIndex: 1,
+      content: "first",
+    },
+  ];
+  const { service } = createService(
+    new FakeVectorStore(candidates),
+    undefined,
+    1,
+    {
+      rerankingEnabled: true,
+      candidateK: 1,
+      rerankingService: new RerankingService(
+        new FakeReranker([], new Error("unavailable")),
+      ),
+    },
+  );
+
+  const execution = await service.searchWithMetadata({ query: "question" });
+
+  assert.equal(execution.metadata.mode, "vector_fallback");
+  assert.equal(execution.metadata.rerankingEnabled, true);
 });
 
 test("returns an empty result set", async () => {

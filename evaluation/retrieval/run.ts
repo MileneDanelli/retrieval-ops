@@ -208,6 +208,9 @@ async function main(): Promise<void> {
   const config = parseEvaluationConfig(process.env);
   const dataset = createRetrievalEvaluationDataset({
     documentId: config.documentId,
+    ...(config.atlasDocumentId
+      ? { atlasDocumentId: config.atlasDocumentId }
+      : {}),
   });
   const quietLogger = { info: () => undefined, error: () => undefined };
   const vectorResults = await evaluate(

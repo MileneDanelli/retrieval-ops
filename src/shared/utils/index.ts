@@ -1,2 +1,1 @@
-// Domain-neutral utility exports belong here.
-
+export { writeStructuredLog } from "./structured-logger";

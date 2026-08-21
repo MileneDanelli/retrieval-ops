@@ -11,4 +11,8 @@ export {
   type RetrievalLogger,
   type RetrievalServiceOptions,
 } from "./retrieval.service";
-export type { RetrievalResult } from "./retrieval.types";
+export type {
+  RetrievalExecution,
+  RetrievalMode,
+  RetrievalResult,
+} from "./retrieval.types";

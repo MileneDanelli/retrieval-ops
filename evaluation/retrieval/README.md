@@ -69,6 +69,11 @@ was found.
 RETRIEVAL_EVAL_DOCUMENT_ID=<indexed-document-uuid> pnpm eval:retrieval
 ```
 
+Set `RETRIEVAL_EVAL_ATLAS_DOCUMENT_ID` to the indexed synthetic Atlas fixture
+UUID to include the known semantic-scaling case. Its expected primary evidence
+is chunk 18; chunk 17 is weaker supporting context. This optional case records
+the observed vector-fallback miss without changing retrieval parameters.
+
 `RETRIEVAL_EVAL_TOP_K` defaults to 10. Set
 `RETRIEVAL_EVAL_ERROR_ANALYSIS=true` for nDCG-based reranking comparisons.
 Setting `RETRIEVAL_EVAL_CONTENT_PREVIEWS=true` also enables analysis and adds

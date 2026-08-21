@@ -9,3 +9,13 @@ export type RetrievalResult = {
   content: string;
   page?: number;
 };
+
+export type RetrievalMode = "vector" | "reranked" | "vector_fallback";
+
+export type RetrievalExecution = {
+  results: RetrievalResult[];
+  metadata: {
+    mode: RetrievalMode;
+    rerankingEnabled: boolean;
+  };
+};

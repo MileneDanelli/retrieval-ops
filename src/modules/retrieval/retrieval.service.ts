@@ -1,12 +1,17 @@
 import type { VectorStore } from "@/infrastructure/vector-store";
 import type { EmbeddingsService } from "@/modules/embeddings";
 import type { RerankingService } from "@/modules/reranking";
+import { writeStructuredLog } from "@/shared/utils";
 
 import {
   retrievalSearchInputSchema,
   type RetrievalSearchInput,
 } from "./retrieval.dto";
-import type { RetrievalResult } from "./retrieval.types";
+import type {
+  RetrievalExecution,
+  RetrievalMode,
+  RetrievalResult,
+} from "./retrieval.types";
 
 export type RetrievalLogger = Pick<Console, "info" | "error">;
 
@@ -39,6 +44,12 @@ export class RetrievalService {
   }
 
   async search(input: RetrievalSearchInput): Promise<RetrievalResult[]> {
+    return (await this.searchWithMetadata(input)).results;
+  }
+
+  async searchWithMetadata(
+    input: RetrievalSearchInput,
+  ): Promise<RetrievalExecution> {
     const validated = retrievalSearchInputSchema.parse(input);
     const query = validated.query.trim();
     const topK = validated.topK ?? this.defaultTopK;
@@ -73,6 +84,7 @@ export class RetrievalService {
     );
     let rerankingDurationMs = 0;
     let results: RetrievalResult[];
+    let mode: RetrievalMode = "vector";
 
     if (rerankingEnabled && vectorResults.length > 0) {
       const rerankingStartedAt = performance.now();
@@ -90,19 +102,19 @@ export class RetrievalService {
             rerankerScore,
           };
         });
-      } catch (error) {
-        this.logger.error(
-          "Reranking failed; falling back to vector-search ordering",
-          {
-            error,
-            candidateCount: vectorResults.length,
-            topK,
-          },
-        );
+        mode = "reranked";
+      } catch {
+        writeStructuredLog(this.logger, "error", {
+          event: "retrieval.reranking_failed",
+          candidateCount: vectorResults.length,
+          topK,
+          fallbackMode: "vector_fallback",
+        });
         results = vectorResults.slice(0, topK).map((candidate) => ({
           ...candidate,
           vectorScore: candidate.score,
         }));
+        mode = "vector_fallback";
       } finally {
         rerankingDurationMs = Math.round(
           performance.now() - rerankingStartedAt,
@@ -115,7 +127,8 @@ export class RetrievalService {
       }));
     }
 
-    this.logger.info("Semantic retrieval completed", {
+    writeStructuredLog(this.logger, "info", {
+      event: "retrieval.completed",
       queryLength: query.length,
       topK,
       documentFilter: validated.documentId ?? null,
@@ -124,6 +137,7 @@ export class RetrievalService {
         ({ rerankerScore }) => rerankerScore !== undefined,
       ).length,
       rerankingEnabled,
+      retrievalMode: mode,
       rerankingDurationMs,
       resultCount: results.length,
       embeddingDurationMs,
@@ -133,6 +147,9 @@ export class RetrievalService {
       ),
     });
 
-    return results;
+    return {
+      results,
+      metadata: { mode, rerankingEnabled },
+    };
   }
 }

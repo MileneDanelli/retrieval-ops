@@ -7,6 +7,7 @@ const booleanEnvironmentValue = z
 
 const configSchema = z.object({
   documentId: z.uuid(),
+  atlasDocumentId: z.uuid().optional(),
   topK: z.coerce.number().int().min(5).max(100).default(10),
   writeResults: booleanEnvironmentValue,
   errorAnalysis: booleanEnvironmentValue,
@@ -25,6 +26,7 @@ export function parseEvaluationConfig(
 ): RetrievalEvaluationConfig {
   const parsed = configSchema.safeParse({
     documentId: environment.RETRIEVAL_EVAL_DOCUMENT_ID,
+    atlasDocumentId: environment.RETRIEVAL_EVAL_ATLAS_DOCUMENT_ID,
     topK: environment.RETRIEVAL_EVAL_TOP_K,
     writeResults: environment.RETRIEVAL_EVAL_WRITE_RESULTS,
     errorAnalysis: environment.RETRIEVAL_EVAL_ERROR_ANALYSIS,
