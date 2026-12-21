@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "node --env-file=.env node_modules/drizzle-kit/bin.cjs generate",
     "db:migrate": "node --env-file=.env node_modules/drizzle-kit/bin.cjs migrate",
-    "db:studio": "node --env-file=.env node_modules/drizzle-kit/bin.cjs studio"
+    "db:studio": "node --env-file=.env node_modules/drizzle-kit/bin.cjs studio",
+    "test:e2e": "bash e2e/run.sh"
   },
   "dependencies": {
     "@qdrant/js-client-rest": "^1.16.2",
@@ -29,6 +30,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

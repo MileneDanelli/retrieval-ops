@@ -1,36 +1,60 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# RetrievalOps
 
-## Getting Started
+Upload PDF, Markdown or UTF-8 text at `/documents`. Once a file is indexed, open
+`/ask` to search across the library or choose a single document. Follow the
+numbered citations to inspect the retrieved passages. Scanned PDFs require OCR.
 
-First, run the development server:
+## Local development
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Use Node.js 22.13+ and the pnpm version pinned in `package.json`. Install Docker
+with Compose v2. Create `.env` from `.env.example` if needed and configure
+`OPENROUTER_API_KEY` and available models. The Next.js app and ingestion worker
+must share the same database, queue, collection and document storage directory.
+
+```sh
+pnpm install --frozen-lockfile
+docker compose up -d --wait
+pnpm db:migrate
+pnpm worker:start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+In a second terminal, run `pnpm dev` and open <http://localhost:3000>. The local
+app is for a trusted environment. Its APIs do not authenticate users. Document
+text is sent to OpenRouter for embeddings. Questions and context are sent for
+generation, and optional reranking also uses the provider.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Checks
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
 
-## Learn More
+The end-to-end command requires Bash and Docker. It creates a separate Compose
+project, migrates PostgreSQL, builds Next.js with Webpack, and runs Chromium at
+desktop and phone viewport sizes. Keep loopback ports 3100, 23901, 25432, 26333
+and 26379 free. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
-To learn more about Next.js, take a look at the following resources:
+Playwright starts the app, the ingestion worker and a deterministic OpenRouter
+stand-in. Real Redis, BullMQ, PostgreSQL, Qdrant and PDF extraction are exercised.
+The runner removes its own volumes and uploaded files on exit. This suite checks
+the application flow. See [retrieval evaluation](evaluation/retrieval/README.md)
+for model quality measurements using a labeled corpus.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## ChatGPT Sites
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The [private deployment](https://retrieval-ops-danelli.mi-danellix.chatgpt.site)
+has a separate source repository managed by Sites. It reuses the UI, text
+normalization and chunking. Its Worker uses D1 and R2, with a separate library
+for each signed-in user. PDFs are parsed in the browser. The hosted version
+ranks passages by matching keywords and returns quoted text with citations.
+It does not use the local database, vector service, queue or OpenRouter key.
+The hosted limits are 10 MB, 1 million extracted characters and 2,000 PDF pages
+per file. Changes here do not automatically update the hosted repository.
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+To test a locally built Sites Worker with its local D1 and R2 bindings, run
+`E2E_SITES=1 E2E_URL=http://127.0.0.1:8794 pnpm exec playwright test` from this
+repository. The Sites suite supplies simulated identity headers on loopback.

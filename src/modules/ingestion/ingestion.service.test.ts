@@ -177,3 +177,11 @@ test("propagates vector indexing failure and marks the document failed", async (
   await assert.rejects(() => service.ingest("document-id"), failure);
   assert.deepEqual(documents.statuses, ["PROCESSING", "FAILED"]);
 });
+
+test("does not publish FAILED while the queue will retry ingestion", async () => {
+  const { documents, service } = createService(" ", "text/plain");
+  await assert.rejects(service.ingest("doc", false), /no extractable/);
+  assert.deepEqual(documents.statuses, ["PROCESSING"]);
+  await assert.rejects(service.ingest("doc", true), /no extractable/);
+  assert.deepEqual(documents.statuses, ["PROCESSING", "PROCESSING", "FAILED"]);
+});

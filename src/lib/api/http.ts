@@ -38,7 +38,7 @@ export async function requestData<T>(
   }
 
   if (!response.ok) {
-    const errorBody = body as ErrorResponse;
+    const errorBody = (body ?? {}) as ErrorResponse;
     const detail = firstDetail(errorBody.details);
     const message =
       detail ??

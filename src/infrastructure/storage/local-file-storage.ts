@@ -65,4 +65,4 @@ export class LocalFileStorage implements FileStorage {
   }
 }
 
-export const localFileStorage = new LocalFileStorage();
+export const localFileStorage = new LocalFileStorage(process.env.LOCAL_STORAGE_ROOT || undefined);

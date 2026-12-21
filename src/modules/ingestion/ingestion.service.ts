@@ -44,7 +44,7 @@ export class DocumentIngestionService {
     private readonly vectorStore: VectorStore,
   ) {}
 
-  async ingest(documentId: string): Promise<IngestionMetrics> {
+  async ingest(documentId: string, finalAttempt = true): Promise<IngestionMetrics> {
     const ingestionStartedAt = performance.now();
 
     try {
@@ -106,6 +106,8 @@ export class DocumentIngestionService {
 
       return metrics;
     } catch (error) {
+      // A retry is still processing. Only publish a terminal failure once retries end.
+      if (!finalAttempt) throw error;
       try {
         await this.documents.markDocumentFailed(documentId);
       } catch (statusError) {

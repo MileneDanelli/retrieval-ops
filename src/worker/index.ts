@@ -16,7 +16,8 @@ const worker = new Worker<DocumentIngestionJobData>(
 
     try {
       console.info(`Document ingestion started: ${documentId}`);
-      const metrics = await documentIngestionService.ingest(documentId);
+      const finalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+      const metrics = await documentIngestionService.ingest(documentId, finalAttempt);
       console.info("Document ingestion completed", metrics);
     } catch (error) {
       console.error(`Document ingestion failed: ${documentId}`, error);

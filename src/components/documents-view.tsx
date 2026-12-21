@@ -1,71 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-
-import { listDocuments } from "@/lib/api/documents";
+import { useDocuments } from "./use-documents";
 import {
   formatDocumentDate,
   formatFileSize,
 } from "@/lib/api/presentation";
-import type { DocumentRecord } from "@/lib/api/types";
 
 import { StatusBadge } from "./status-badge";
 import { UploadForm } from "./upload-form";
 
-const POLL_INTERVAL_MS = 3_000;
-
 export function DocumentsView() {
-  const [documents, setDocuments] = useState<DocumentRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string>();
-
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const nextDocuments = await listDocuments(signal);
-      setDocuments(nextDocuments);
-      setError(undefined);
-    } catch (loadError) {
-      if (signal?.aborted) return;
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "Documents could not be loaded.",
-      );
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = window.setTimeout(
-      () => void refresh(controller.signal),
-      0,
-    );
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [refresh]);
-
-  const processing = useMemo(
-    () => documents.some(({ status }) => status === "PENDING" || status === "PROCESSING"),
-    [documents],
-  );
-
-  useEffect(() => {
-    if (!processing) return;
-    const timer = window.setTimeout(() => void refresh(), POLL_INTERVAL_MS);
-    return () => window.clearTimeout(timer);
-  }, [documents, processing, refresh]);
-
-  function handleUploaded(document: DocumentRecord) {
-    setDocuments((current) => [
-      document,
-      ...current.filter(({ id }) => id !== document.id),
-    ]);
-    void refresh();
-  }
+  const { documents, loading, error, processing, refresh, handleUploaded } = useDocuments();
 
   return (
     <div className="page-stack">
@@ -87,7 +32,7 @@ export function DocumentsView() {
         <div className="panel-header">
           <div>
             <h2 id="document-library-title">Document library</h2>
-            <p>{processing ? "Refreshing active documents every few seconds." : "All documents are up to date."}</p>
+            <p>{error ? "Retrying automatically…" : loading ? "Checking for updates…" : processing ? "Refreshing active documents every few seconds." : "All documents are up to date."}</p>
           </div>
           <button className="button button-secondary" type="button" onClick={() => void refresh()} disabled={loading}>
             <RefreshIcon /> Refresh

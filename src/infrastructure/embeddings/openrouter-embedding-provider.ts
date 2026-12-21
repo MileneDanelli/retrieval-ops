@@ -45,6 +45,7 @@ export class OpenRouterEmbeddingProvider implements EmbeddingProvider {
     const embeddings: number[][] = [];
 
     for (let start = 0; start < texts.length; start += this.options.batchSize) {
+      const inputs = texts.slice(start, start + this.options.batchSize);
       const response = await this.fetch(
         `${this.options.baseUrl.replace(/\/$/, "")}/embeddings`,
         {
@@ -55,16 +56,15 @@ export class OpenRouterEmbeddingProvider implements EmbeddingProvider {
           },
           body: JSON.stringify({
             model: this.options.model,
-            input: texts.slice(start, start + this.options.batchSize),
+            input: inputs,
           }),
           signal: AbortSignal.timeout(30_000),
         },
       );
 
       if (!response.ok) {
-        const detail = (await response.text()).slice(0, 500);
         throw new Error(
-          `OpenRouter embeddings request failed (${response.status}): ${detail || response.statusText}`,
+          `OpenRouter embeddings request failed (${response.status})`,
         );
       }
 
@@ -74,14 +74,21 @@ export class OpenRouterEmbeddingProvider implements EmbeddingProvider {
         throw new Error("OpenRouter returned an invalid embeddings response");
       }
 
-      const batch = body.data
-        .map((item, responseIndex) => ({
-          embedding: this.validateEmbedding(item.embedding),
-          index:
-            typeof item.index === "number" ? item.index : responseIndex,
-        }))
-        .toSorted((left, right) => left.index - right.index)
-        .map((item) => item.embedding);
+      if (body.data.length !== inputs.length) {
+        throw new Error("OpenRouter returned an incomplete embedding batch");
+      }
+
+      const batch = new Array<number[]>(inputs.length);
+      for (const [position, item] of body.data.entries()) {
+        const index = item.index === undefined ? position : item.index;
+        if (
+          typeof index !== "number" || !Number.isInteger(index) ||
+          index < 0 || index >= inputs.length || batch[index] !== undefined
+        ) {
+          throw new Error("OpenRouter returned an invalid embedding index");
+        }
+        batch[index] = this.validateEmbedding(item.embedding);
+      }
 
       embeddings.push(...batch);
     }

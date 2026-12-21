@@ -94,3 +94,17 @@ test("does not expose dimensions before a validated response", () => {
 
   assert.throws(() => provider.getDimensions(), /before the first/);
 });
+
+test("rejects duplicated, fractional, and out-of-range batch indexes", async () => {
+  for (const index of [0, -1, 0.5, 2, "1"]) {
+    const provider = createProvider(async () =>
+      Response.json({ data: [{ index: 0, embedding: [1] }, { index, embedding: [2] }] }),
+    );
+    await assert.rejects(provider.embedMany(["a", "b"]), /invalid embedding index/);
+  }
+});
+
+test("rejects an incomplete batch before later batches can mask it", async () => {
+  const provider = createProvider(async () => Response.json({ data: [{ embedding: [1] }] }));
+  await assert.rejects(provider.embedMany(["a", "b", "c"]), /incomplete embedding batch/);
+});

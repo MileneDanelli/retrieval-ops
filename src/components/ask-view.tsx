@@ -1,56 +1,29 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 
 import { askQuestion } from "@/lib/api/answers";
-import { listDocuments } from "@/lib/api/documents";
-import type {
-  AnswerResponse,
-  DocumentRecord,
-} from "@/lib/api/types";
+import { useDocuments } from "./use-documents";
+import type { AnswerResponse } from "@/lib/api/types";
 
 import { AnswerResult } from "./answer-result";
 
 export function AskView() {
-  const [documents, setDocuments] = useState<DocumentRecord[]>([]);
-  const [documentsLoading, setDocumentsLoading] = useState(true);
-  const [documentsError, setDocumentsError] = useState<string>();
+  const { documents, loading: documentsLoading, error: documentsError, processing } = useDocuments();
   const [documentId, setDocumentId] = useState("");
   const [query, setQuery] = useState("");
   const [answer, setAnswer] = useState<AnswerResponse>();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string>();
 
-  useEffect(() => {
-    const controller = new AbortController();
-    listDocuments(controller.signal)
-      .then((result) => {
-        setDocuments(result);
-        setDocumentsError(undefined);
-      })
-      .catch((loadError: unknown) => {
-        if (controller.signal.aborted) return;
-        setDocumentsError(
-          loadError instanceof Error
-            ? loadError.message
-            : "Documents could not be loaded.",
-        );
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setDocumentsLoading(false);
-      });
-    return () => controller.abort();
-  }, []);
-
-  const indexedDocuments = useMemo(
-    () => documents.filter(({ status }) => status === "INDEXED"),
-    [documents],
-  );
+  const indexedDocuments = documents.filter(({ status }) => status === "INDEXED");
+  const unavailable = documentsLoading || !!documentsError || !indexedDocuments.length ||
+    (!!documentId && !indexedDocuments.some(({ id }) => id === documentId));
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const normalizedQuery = query.trim();
-    if (!normalizedQuery || submitting) return;
+    if (!normalizedQuery || submitting || unavailable) return;
 
     setSubmitting(true);
     setError(undefined);
@@ -90,7 +63,11 @@ export function AskView() {
             id="document-scope"
             value={documentId}
             disabled={documentsLoading || submitting}
-            onChange={(event) => setDocumentId(event.target.value)}
+            onChange={(event) => {
+              setDocumentId(event.target.value);
+              setAnswer(undefined);
+              setError(undefined);
+            }}
           >
             <option value="">All indexed documents</option>
             {indexedDocuments.map((document) => (
@@ -101,7 +78,9 @@ export function AskView() {
             <span className="field-hint">
               {documentsLoading
                 ? "Loading indexed documents…"
-                : `${indexedDocuments.length} indexed document${indexedDocuments.length === 1 ? "" : "s"} available`}
+                : !indexedDocuments.length
+                  ? processing ? "Indexing your documents…" : "Upload a document in Documents to start asking questions."
+                  : `${indexedDocuments.length} indexed document${indexedDocuments.length === 1 ? "" : "s"} available`}
             </span>
           )}
         </div>
@@ -115,16 +94,20 @@ export function AskView() {
             value={query}
             disabled={submitting}
             placeholder="What does the documentation say about…"
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setAnswer(undefined);
+              setError(undefined);
+            }}
           />
           <div className="question-footer">
             <span className="field-hint">Answers use indexed context only.</span>
             <button
               className="button button-primary button-ask"
               type="submit"
-              disabled={!query.trim() || submitting}
+              disabled={!query.trim() || submitting || unavailable}
             >
-              {submitting ? <span className="spinner" aria-hidden="true" /> : <ArrowIcon />}
+              {submitting ? <span className="spinner" aria-hidden="true" /> : null}
               {submitting ? "Generating answer…" : "Ask RetrievalOps"}
             </button>
           </div>
@@ -148,8 +131,4 @@ export function AskView() {
       {answer ? <AnswerResult result={answer} documents={documents} /> : null}
     </div>
   );
-}
-
-function ArrowIcon() {
-  return <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m0 0-5-5m5 5-5 5" /></svg>;
 }
