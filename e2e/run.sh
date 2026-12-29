@@ -9,6 +9,7 @@ export REDIS_URL=redis://127.0.0.1:26379 QDRANT_URL=http://127.0.0.1:26333
 export QDRANT_API_KEY='' QDRANT_COLLECTION=qa_chunks
 export OPENROUTER_BASE_URL=http://127.0.0.1:23901 OPENROUTER_API_KEY=test-only
 export EMBEDDING_MODEL=test-embedding GENERATION_MODEL=test-generation RERANK_ENABLED=false
+export APP_USERNAME=qa APP_PASSWORD=qa-only-test-password
 export E2E_URL=http://127.0.0.1:3100
 unset E2E_SITES
 

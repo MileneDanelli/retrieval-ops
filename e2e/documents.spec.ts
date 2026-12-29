@@ -1,5 +1,23 @@
 import { expect, test, type Page } from "@playwright/test";
 
+if (!process.env.E2E_SITES) {
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel("Username").fill(process.env.APP_USERNAME!);
+    await page.getByLabel("Password").fill(process.env.APP_PASSWORD!);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page).toHaveURL(/\/documents$/);
+  });
+
+  test("signing out returns to login and closes the library", async ({ page }) => {
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    expect((await page.request.get("/api/documents")).status()).toBe(401);
+    await page.goto("/ask");
+    await expect(page).toHaveURL(/\/login$/);
+  });
+}
+
 async function checkWidth(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
@@ -71,7 +89,8 @@ test("indexes a PDF with extractable text", async ({ page }) => {
   await expect(indexed).toHaveCount(count + 1, { timeout: 25_000 });
 });
 
-test("plain text is indexed and scoped search excludes other documents", async ({ request }) => {
+test("plain text is indexed and scoped search excludes other documents", async ({ page }) => {
+  const request = page.request;
   const name = "guide-" + Date.now() + ".txt";
   const created = await request.post("/api/documents/upload", {
     multipart: { file: { name, mimeType: "text/plain", buffer: Buffer.from("The Orion policy covers 47 days of logs.") } },

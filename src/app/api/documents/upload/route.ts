@@ -1,3 +1,4 @@
+import { authorize } from "@/lib/session";
 import {
   DocumentIngestionEnqueueError,
   documentsService,
@@ -7,6 +8,8 @@ import {
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  const denied = await authorize();
+  if (denied) return denied;
   let formData: FormData;
 
   try {

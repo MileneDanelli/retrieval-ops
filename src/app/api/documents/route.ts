@@ -1,9 +1,12 @@
+import { authorize } from "@/lib/session";
 import {
   createDocumentInputSchema,
   documentsService,
 } from "@/modules/documents";
 
 export async function GET() {
+  const denied = await authorize();
+  if (denied) return denied;
   try {
     const documents = await documentsService.listDocuments();
 
@@ -19,6 +22,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const denied = await authorize();
+  if (denied) return denied;
   let body: unknown;
 
   try {

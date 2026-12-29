@@ -1,3 +1,4 @@
+import { authorize } from "@/lib/session";
 import {
   DocumentNotFoundError,
   documentIdSchema,
@@ -8,6 +9,8 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  const denied = await authorize();
+  if (denied) return denied;
   const { id } = await params;
   const result = documentIdSchema.safeParse(id);
 

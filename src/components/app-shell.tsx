@@ -15,6 +15,7 @@ function BrandMark() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
+  if (path === "/login") return children;
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -26,9 +27,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Link href="/documents" aria-current={path === "/documents" ? "page" : undefined}>Documents</Link>
           <Link href="/ask" aria-current={path === "/ask" ? "page" : undefined}>Ask</Link>
         </nav>
-        <div className="environment-badge" aria-label="Environment: local">
-          <span aria-hidden="true" /> Local
-        </div>
+        <form action="/api/logout" method="post" className="logout">
+          <button className="button button-secondary">Sign out</button>
+        </form>
       </header>
       <main className="app-main">{children}</main>
     </div>

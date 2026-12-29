@@ -1,9 +1,12 @@
+import { authorize } from "@/lib/session";
 import {
   retrievalSearchInputSchema,
   retrievalService,
 } from "@/modules/retrieval";
 
 export async function POST(request: Request) {
+  const denied = await authorize();
+  if (denied) return denied;
   let body: unknown;
 
   try {

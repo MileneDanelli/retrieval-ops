@@ -19,7 +19,8 @@ pnpm worker:start
 ```
 
 In a second terminal, run `pnpm dev` and open <http://localhost:3000>. The local
-app is for a trusted environment. Its APIs do not authenticate users. Document
+app requires APP_USERNAME and APP_PASSWORD (at least 12 characters) in
+`.env` and uses Redis for sessions. Document
 text is sent to OpenRouter for embeddings. Questions and context are sent for
 generation, and optional reranking also uses the provider.
 
@@ -46,7 +47,10 @@ for model quality measurements using a labeled corpus.
 
 ## ChatGPT Sites
 
-The [private deployment](https://retrieval-ops-danelli.mi-danellix.chatgpt.site)
+The [current private deployment](https://retrieval-ops.tealturtle32.chatgpt.site)
+was rebuilt from the local project. Its library is independent of the
+[previous deployment](https://retrieval-ops-danelli.mi-danellix.chatgpt.site).
+The current deployment
 has a separate source repository managed by Sites. It reuses the UI, text
 normalization and chunking. Its Worker uses D1 and R2, with a separate library
 for each signed-in user. PDFs are parsed in the browser. The hosted version
