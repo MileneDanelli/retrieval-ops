@@ -4,6 +4,7 @@ import type { EmbeddingsService } from "@/modules/embeddings";
 
 import type { TextChunker } from "./chunking";
 import type { TextExtractorRegistry } from "./extractors";
+import { describeFailure, type IngestionStage } from "./failure";
 import { normalizeText } from "./text-normalizer";
 import { mapChunksToVectorPoints } from "./vector-mapper";
 
@@ -31,7 +32,7 @@ export interface IngestionDocumentService {
   getDocumentById(id: string): Promise<IngestionDocument>;
   markDocumentProcessing(id: string): Promise<unknown>;
   markDocumentIndexed(id: string): Promise<unknown>;
-  markDocumentFailed(id: string): Promise<unknown>;
+  markDocumentFailed(id: string, reason: string): Promise<unknown>;
 }
 
 export class DocumentIngestionService {
@@ -45,13 +46,16 @@ export class DocumentIngestionService {
   ) {}
 
   async ingest(documentId: string, finalAttempt = true): Promise<IngestionMetrics> {
+    let stage: IngestionStage = "metadata";
     const ingestionStartedAt = performance.now();
 
     try {
       const document = await this.documents.getDocumentById(documentId);
       await this.documents.markDocumentProcessing(documentId);
 
+      stage = "storage";
       const file = await this.storage.read(document.storageKey);
+      stage = "extraction";
       const extractor = this.extractors.get(document.mimeType);
       const extractedText = await extractor.extract(file);
       const normalizedText = normalizeText(extractedText);
@@ -60,12 +64,14 @@ export class DocumentIngestionService {
         throw new Error("The document contains no extractable text");
       }
 
+      stage = "chunking";
       const chunks = this.chunker.chunk(normalizedText);
 
       if (chunks.length === 0) {
         throw new Error("The document produced no text chunks");
       }
 
+      stage = "embeddings";
       const vectors = await this.embeddings.embedMany(
         chunks.map((chunk) => chunk.content),
       );
@@ -73,6 +79,7 @@ export class DocumentIngestionService {
       const points = mapChunksToVectorPoints(document.id, chunks, vectors);
       const indexingStartedAt = performance.now();
 
+      stage = "indexing";
       await this.vectorStore.ensureCollection(dimensions);
       const indexResult = await this.vectorStore.replaceDocumentPoints(
         document.id,
@@ -83,6 +90,7 @@ export class DocumentIngestionService {
         performance.now() - indexingStartedAt,
       );
 
+      stage = "metadata";
       await this.documents.markDocumentIndexed(documentId);
 
       const metrics: IngestionMetrics = {
@@ -109,7 +117,7 @@ export class DocumentIngestionService {
       // A retry is still processing. Only publish a terminal failure once retries end.
       if (!finalAttempt) throw error;
       try {
-        await this.documents.markDocumentFailed(documentId);
+        await this.documents.markDocumentFailed(documentId, describeFailure(stage, error));
       } catch (statusError) {
         console.error(
           `Could not mark document ${documentId} as failed`,

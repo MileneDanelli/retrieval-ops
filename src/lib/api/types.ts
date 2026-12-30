@@ -11,6 +11,7 @@ export type DocumentRecord = {
   size: number;
   storageKey: string;
   status: DocumentStatus;
+  failureReason?: string | null;
   createdAt: string;
   updatedAt: string;
 };

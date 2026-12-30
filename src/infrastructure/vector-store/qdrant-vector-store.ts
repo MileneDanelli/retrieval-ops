@@ -73,6 +73,15 @@ export class QdrantVectorStore implements VectorStore {
     this.ensuredDimensions = dimensions;
   }
 
+  async removeDocumentPoints(documentId: string): Promise<void> {
+    const { exists } = await this.client.collectionExists(this.options.collectionName);
+    if (!exists) return;
+    await this.client.delete(this.options.collectionName, {
+      wait: true,
+      filter: { must: [{ key: "documentId", match: { value: documentId } }] },
+    });
+  }
+
   async replaceDocumentPoints(
     documentId: string,
     points: VectorPoint[],

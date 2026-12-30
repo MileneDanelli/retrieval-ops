@@ -1,5 +1,7 @@
 allowBuilds:
   esbuild: true
   msgpackr-extract: false
+  onnxruntime-node: false
+  protobufjs: false
   sharp: false
   unrs-resolver: false

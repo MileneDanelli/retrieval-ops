@@ -17,3 +17,7 @@ export function uploadDocument(file: File): Promise<DocumentRecord> {
     body: formData,
   });
 }
+
+export function deleteDocument(id: string) {
+  return requestData<{ id: string }>(`/api/documents/${id}`, { method: "DELETE" });
+}

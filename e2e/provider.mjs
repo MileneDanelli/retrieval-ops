@@ -7,6 +7,9 @@ createServer(async (req, res) => {
   const body = JSON.parse(payload);
   res.setHeader("Content-Type", "application/json");
   if (req.url === "/embeddings") {
+    if (body.input.includes("simulate-missing-embedding-model")) {
+      return res.writeHead(404).end();
+    }
     const data = body.input.map((text, index) => ({
       index,
       embedding: [/orion/i.test(text) ? 1 : 0, /atlas/i.test(text) ? 1 : 0, 0.1],

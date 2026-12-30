@@ -1,3 +1,5 @@
+import { QdrantVectorStore } from "@/infrastructure/vector-store";
+import { getQdrantConfig } from "@/shared/config/qdrant";
 import type { FileStorage } from "@/infrastructure/storage";
 import { localFileStorage } from "@/infrastructure/storage";
 import type { IngestionQueue } from "@/modules/ingestion/ingestion.types";
@@ -59,7 +61,7 @@ export class DocumentsService {
       await this.ingestionQueue.enqueue({ documentId: document.id });
     } catch (error) {
       try {
-        await this.repository.updateStatus(document.id, "FAILED");
+        await this.markDocumentFailed(document.id, "Could not queue the upload. Check Redis and the ingestion queue.");
       } catch (statusError) {
         console.error(
           "Failed to mark an unqueued document as failed",
@@ -73,6 +75,23 @@ export class DocumentsService {
     }
 
     return document;
+  }
+
+  async deleteDocument(id: string) {
+    const document = await this.getDocumentById(id);
+    if (document.status === "PENDING" || document.status === "PROCESSING") {
+      return "busy";
+    }
+
+    // Keep the row until both cleanup steps succeed so deletion can be retried.
+    await new QdrantVectorStore(getQdrantConfig()).removeDocumentPoints(id);
+    try {
+      await this.fileStorage.remove(document.storageKey);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    await this.repository.remove(id);
+    return "deleted";
   }
 
   async listDocuments(): Promise<Document[]> {
@@ -97,15 +116,16 @@ export class DocumentsService {
     return this.updateDocumentStatus(id, "INDEXED");
   }
 
-  async markDocumentFailed(id: string): Promise<Document> {
-    return this.updateDocumentStatus(id, "FAILED");
+  async markDocumentFailed(id: string, reason: string): Promise<Document> {
+    return this.updateDocumentStatus(id, "FAILED", reason);
   }
 
   private async updateDocumentStatus(
     id: string,
     status: Document["status"],
+    failureReason?: string,
   ): Promise<Document> {
-    const document = await this.repository.updateStatus(id, status);
+    const document = await this.repository.updateStatus(id, status, failureReason);
 
     if (!document) {
       throw new DocumentNotFoundError(id);

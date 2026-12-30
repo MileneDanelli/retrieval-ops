@@ -22,6 +22,7 @@ export const documents = pgTable("documents", {
   size: bigint("size", { mode: "number" }).notNull(),
   storageKey: text("storage_key").notNull().unique(),
   status: documentStatusEnum("status").default("PENDING").notNull(),
+  failureReason: text("failure_reason"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

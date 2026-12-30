@@ -19,8 +19,13 @@ function sessionKey(token: string) {
   return "retrieval:session:" + digest(token).toString("hex");
 }
 
-export function configured() {
-  return !!process.env.APP_USERNAME && (process.env.APP_PASSWORD?.length ?? 0) >= 12;
+export function setupIssue() {
+  if (!process.env.APP_USERNAME) return "Set APP_USERNAME in .env and restart the app.";
+  if ((process.env.APP_PASSWORD?.length ?? 0) < 12) {
+    return "Set APP_PASSWORD to at least 12 characters in .env and restart the app.";
+  }
+  if (!process.env.REDIS_URL) return "Set REDIS_URL in .env and restart the app.";
+  return null;
 }
 
 function account() {
@@ -29,7 +34,7 @@ function account() {
 
 export async function signedIn() {
   const token = (await cookies()).get(cookieName)?.value;
-  return !!token && configured() && await redis().get(sessionKey(token)) === account();
+  return !!token && !setupIssue() && await redis().get(sessionKey(token)) === account();
 }
 
 export async function authorize() {
@@ -46,7 +51,7 @@ export async function signOut() {
 }
 
 export async function signIn(username: string, password: string, secure: boolean) {
-  if (!configured()) return "setup";
+  if (setupIssue()) return "setup";
   const attempts = "retrieval:login:" + Math.floor(Date.now() / 60000);
   const count = await redis().incr(attempts);
   if (count === 1) await redis().expire(attempts, 120);

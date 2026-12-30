@@ -1,10 +1,12 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 if (!process.env.E2E_SITES) {
   test.beforeEach(async ({ page }) => {
     await page.goto("/login");
     await page.getByLabel("Username").fill(process.env.APP_USERNAME!);
-    await page.getByLabel("Password").fill(process.env.APP_PASSWORD!);
+    await page.getByLabel("Password", { exact: true }).fill(process.env.APP_PASSWORD!);
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page).toHaveURL(/\/documents$/);
   });
@@ -15,6 +17,13 @@ if (!process.env.E2E_SITES) {
     expect((await page.request.get("/api/documents")).status()).toBe(401);
     await page.goto("/ask");
     await expect(page).toHaveURL(/\/login$/);
+    await checkWidth(page);
+    const password = page.getByLabel("Password", { exact: true });
+    await expect(password).toHaveAttribute("type", "password");
+    await page.getByRole("button", { name: "Show password" }).click();
+    await expect(password).toHaveAttribute("type", "text");
+    await page.getByRole("button", { name: "Hide password" }).click();
+    await expect(password).toHaveAttribute("type", "password");
   });
 }
 
@@ -105,6 +114,30 @@ test("plain text is indexed and scoped search excludes other documents", async (
   expect((await matches.json()).data).toEqual([expect.objectContaining({ documentId: id, content: expect.stringContaining("47 days") })]);
   const invalid = await request.post("/api/answers", { data: { query: "   " } });
   expect(invalid.status()).toBe(400);
+
+  if (!process.env.E2E_SITES) {
+    await page.goto("/documents");
+    const filePath = join(process.env.LOCAL_STORAGE_ROOT!, (await (await request.get("/api/documents/" + id)).json()).data.storageKey);
+    expect(existsSync(filePath)).toBe(true);
+    const logout = await page.getByRole("button", { name: "Sign out" }).boundingBox();
+    expect(page.viewportSize()!.width - logout!.x - logout!.width).toBeLessThan(45);
+    const row = page.getByRole("row").filter({ hasText: name });
+    const remove = row.getByRole("button", { name: "Delete " + name });
+    const dialog = page.getByRole("dialog");
+    await remove.click();
+    await expect(dialog).toContainText(name);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(row).toBeVisible();
+    await remove.click();
+    await dialog.getByRole("button", { name: "Delete document" }).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(row).toHaveCount(0);
+    expect(existsSync(filePath)).toBe(false);
+    expect((await request.get("/api/documents/" + id)).status()).toBe(404);
+    const after = await request.post("/api/retrieval/search", { data: { query: "Orion", documentId: id } });
+    expect((await after.json()).data).toEqual([]);
+    await checkWidth(page);
+  }
 });
 
 if (process.env.E2E_SITES) {
@@ -125,5 +158,22 @@ if (process.env.E2E_SITES) {
       await other.dispose();
       await anonymous.dispose();
     }
+  });
+}
+
+if (!process.env.E2E_SITES) {
+  test("failed uploads explain the embedding error after reload", async ({ page }) => {
+    test.skip(process.env.E2E_LOCAL_E5 === "1", "Requires the simulated embedding provider.");
+    const name = "failed-" + Date.now() + ".txt";
+    const response = await page.request.post("/api/documents/upload", {
+      multipart: { file: { name, mimeType: "text/plain", buffer: Buffer.from("simulate-missing-embedding-model") } },
+    });
+    expect(response.status()).toBe(201);
+    await page.goto("/documents");
+    const row = page.getByRole("row").filter({ hasText: name });
+    await expect(row).toContainText("OpenRouter embeddings failed (HTTP 404)");
+    await page.reload();
+    await expect(row).toContainText("EMBEDDING_MODEL");
+    await checkWidth(page);
   });
 }

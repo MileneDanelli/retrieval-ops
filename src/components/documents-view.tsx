@@ -1,5 +1,8 @@
 "use client";
 
+import { useRef, useState } from "react";
+import { deleteDocument } from "@/lib/api/documents";
+import type { DocumentRecord } from "@/lib/api/types";
 import { useDocuments } from "./use-documents";
 import {
   formatDocumentDate,
@@ -11,6 +14,26 @@ import { UploadForm } from "./upload-form";
 
 export function DocumentsView() {
   const { documents, loading, error, processing, refresh, handleUploaded } = useDocuments();
+
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [selected, setSelected] = useState<DocumentRecord>();
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string>();
+
+  async function confirmDelete() {
+    if (!selected || deleting) return;
+    setDeleting(true);
+    setDeleteError(undefined);
+    try {
+      await deleteDocument(selected.id);
+      dialog.current?.close();
+      await refresh();
+    } catch (cause) {
+      setDeleteError(cause instanceof Error ? cause.message : "Could not delete the file.");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   return (
     <div className="page-stack">
@@ -65,6 +88,7 @@ export function DocumentsView() {
                   <th scope="col">Size</th>
                   <th scope="col">Status</th>
                   <th scope="col">Created</th>
+                  <th scope="col" className="document-actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -75,11 +99,34 @@ export function DocumentsView() {
                         <span className="file-icon-small"><FileIcon /></span>
                         <span title={document.name}>{document.name}</span>
                       </div>
+                      {document.status === "FAILED" && (
+                        <p className="document-failure">
+                          {document.failureReason || "No failure details were recorded. Check the ingestion worker logs."}
+                        </p>
+                      )}
                     </td>
                     <td><span className="muted-value">{mimeLabel(document.mimeType)}</span></td>
                     <td><span className="tabular-value">{formatFileSize(document.size)}</span></td>
                     <td><StatusBadge status={document.status} /></td>
                     <td><span className="muted-value">{formatDocumentDate(document.createdAt)}</span></td>
+                    <td className="document-actions">
+                      <button
+                        type="button"
+                        className="button delete-action"
+                        aria-label={`Delete ${document.name}`}
+                        disabled={deleting || document.status === "PROCESSING" || document.status === "PENDING"}
+                        onClick={() => {
+                          setSelected(document);
+                          setDeleteError(undefined);
+                          dialog.current?.showModal();
+                        }}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+                        </svg>
+                        Delete
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -87,6 +134,23 @@ export function DocumentsView() {
           </div>
         )}
       </section>
+      <dialog ref={dialog} className="delete-dialog" aria-labelledby="delete-title"
+        aria-describedby="delete-description" onCancel={(event) => {
+          if (deleting) event.preventDefault();
+        }}>
+        <h2 id="delete-title">Delete document?</h2>
+        <p id="delete-description">
+          This permanently removes <strong>{selected?.name}</strong> and its indexed passages.
+          This action cannot be undone.
+        </p>
+        {deleteError && <p role="alert">{deleteError}</p>}
+        <footer>
+          <button type="button" className="button button-secondary" disabled={deleting}
+            onClick={() => dialog.current?.close()}>Cancel</button>
+          <button type="button" className="button delete-confirm" disabled={deleting}
+            onClick={confirmDelete}>{deleting ? "Deleting…" : "Delete document"}</button>
+        </footer>
+      </dialog>
     </div>
   );
 }

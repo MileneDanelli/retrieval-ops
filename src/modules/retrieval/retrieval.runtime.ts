@@ -1,9 +1,8 @@
-import { OpenRouterEmbeddingProvider } from "@/infrastructure/embeddings";
+import { createEmbeddingProvider } from "@/infrastructure/embeddings";
 import { OpenRouterReranker } from "@/infrastructure/reranking";
 import { QdrantVectorStore } from "@/infrastructure/vector-store";
 import { EmbeddingsService } from "@/modules/embeddings";
 import { RerankingService } from "@/modules/reranking";
-import { getEmbeddingConfig } from "@/shared/config/embeddings";
 import { getQdrantConfig } from "@/shared/config/qdrant";
 import { getRetrievalTopK } from "@/shared/config/retrieval";
 import { getRerankingConfig } from "@/shared/config/reranking";
@@ -17,7 +16,7 @@ export function createRetrievalService(
   options: { rerankingEnabled?: boolean } = {},
 ): RetrievalService {
   const embeddings = new EmbeddingsService(
-    new OpenRouterEmbeddingProvider(getEmbeddingConfig()),
+    createEmbeddingProvider(),
   );
   const vectorStore = new QdrantVectorStore(getQdrantConfig());
   const reranking = getRerankingConfig(options.rerankingEnabled);

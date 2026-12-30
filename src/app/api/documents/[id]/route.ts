@@ -5,8 +5,8 @@ import {
   documentsService,
 } from "@/modules/documents";
 
-export async function GET(
-  _request: Request,
+async function handleDocument(
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const denied = await authorize();
@@ -22,6 +22,13 @@ export async function GET(
   }
 
   try {
+    if (request.method === "DELETE") {
+      const result = await documentsService.deleteDocument(id);
+      if (result === "busy") {
+        return Response.json({ error: "Wait for indexing to finish before deleting this document." }, { status: 409 });
+      }
+      return Response.json({ data: { id } });
+    }
     const document = await documentsService.getDocumentById(result.data);
 
     return Response.json({ data: document });
@@ -30,7 +37,7 @@ export async function GET(
       return Response.json({ error: "Document not found" }, { status: 404 });
     }
 
-    console.error("Failed to get document", error);
+    console.error("Document request failed", request.method, error);
 
     return Response.json(
       { error: "Internal server error" },
@@ -38,3 +45,5 @@ export async function GET(
     );
   }
 }
+
+export { handleDocument as GET, handleDocument as DELETE };

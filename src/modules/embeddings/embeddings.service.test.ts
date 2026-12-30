@@ -55,3 +55,13 @@ test("returns validated batched embeddings", async () => {
   assert.equal(service.getDimensions(), 3);
   assert.equal(service.getModel(), "test-embedding-model");
 });
+
+test("uses query embeddings for search and passage embeddings for ingestion", async () => {
+  const provider = new FakeProvider([[0, 1, 0]]);
+  provider.embed = async () => [1, 0, 0];
+  const service = new EmbeddingsService(provider);
+  assert.deepEqual(await service.embed("search"), [1, 0, 0]);
+  assert.deepEqual(await service.embedMany(["document"]), [[0, 1, 0]]);
+  provider.embed = async () => [1, 0];
+  await assert.rejects(service.embed("search"), /dimension mismatch/);
+});

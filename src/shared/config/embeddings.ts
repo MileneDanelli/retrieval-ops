@@ -1,3 +1,5 @@
+export const LOCAL_E5_MODEL = "Xenova/multilingual-e5-small";
+
 export type EmbeddingConfig = {
   apiKey: string;
   baseUrl: string;
@@ -6,13 +8,13 @@ export type EmbeddingConfig = {
 };
 
 export function getEmbeddingConfig(): EmbeddingConfig {
-  const apiKey = process.env.OPENROUTER_API_KEY;
+  const apiKey = process.env.OPENROUTER_API_KEY ?? "";
   const baseUrl =
     process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1";
   const model = process.env.EMBEDDING_MODEL;
   const batchSize = Number(process.env.EMBEDDING_BATCH_SIZE || "100");
 
-  if (!apiKey) {
+  if (model !== LOCAL_E5_MODEL && !apiKey) {
     throw new Error("OPENROUTER_API_KEY is not configured");
   }
 

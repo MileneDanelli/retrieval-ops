@@ -8,13 +8,18 @@ import type { Document, NewDocument } from "./documents.types";
 type DocumentStatus = Document["status"];
 
 export interface DocumentsRepositoryContract {
+  remove(id: string): Promise<void>;
   create(input: NewDocument): Promise<Document>;
   findAll(): Promise<Document[]>;
   findById(id: string): Promise<Document | null>;
-  updateStatus(id: string, status: DocumentStatus): Promise<Document | null>;
+  updateStatus(id: string, status: DocumentStatus, failureReason?: string): Promise<Document | null>;
 }
 
 export class DocumentsRepository implements DocumentsRepositoryContract {
+  async remove(id: string) {
+    await db.delete(documents).where(eq(documents.id, id));
+  }
+
   async create(input: NewDocument): Promise<Document> {
     const [document] = await db.insert(documents).values(input).returning();
 
@@ -42,10 +47,11 @@ export class DocumentsRepository implements DocumentsRepositoryContract {
   async updateStatus(
     id: string,
     status: DocumentStatus,
+    failureReason?: string,
   ): Promise<Document | null> {
     const [document] = await db
       .update(documents)
-      .set({ status })
+      .set({ status, failureReason: status === "FAILED" ? failureReason ?? null : null })
       .where(eq(documents.id, id))
       .returning();
 

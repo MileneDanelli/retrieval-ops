@@ -1,0 +1,131 @@
+.page {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 4vw, 56px);
+  background: radial-gradient(ellipse at 18% 24%, #deebe2, transparent 56%), var(--canvas);
+}
+
+.card {
+  width: min(100%, 930px);
+  display: grid;
+  grid-template-columns: 46% 54%;
+  overflow: hidden;
+  border-radius: 24px;
+  background: white;
+  box-shadow: 0 24px 70px #112f2421, 0 2px 6px #112f240d;
+}
+
+.cover {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 40px;
+  color: white;
+  background: linear-gradient(150deg, #12382d, #1d5545);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -.04em;
+}
+
+.brand :global(.brand-mark) {
+  background: #d3efde;
+  color: var(--forest);
+}
+
+.art { width: 100%; margin: 28px 0; }
+
+.cover p {
+  font-size: clamp(1.35rem, 2.4vw, 1.8rem);
+  line-height: 1.23;
+  font-weight: 550;
+  letter-spacing: -.04em;
+}
+
+.panel {
+  min-width: 0;
+  align-self: center;
+  padding: clamp(32px, 5vw, 66px);
+  color: var(--ink-soft);
+}
+
+.panel h1 {
+  font-size: clamp(1.8rem, 3.2vw, 2.25rem);
+  font-weight: 680;
+  letter-spacing: -.05em;
+  color: var(--forest);
+  line-height: 1.2;
+  margin-bottom: 8px;
+}
+
+.panel form { margin-top: 32px; }
+.panel label {
+  display: block;
+  margin: 20px 0 7px;
+  font-size: .9rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.panel input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid #acbdb4;
+  border-radius: 10px;
+  color: var(--ink);
+  background: #fcfdfc;
+}
+
+.panel input:focus {
+  outline: none;
+  border-color: var(--forest);
+  box-shadow: 0 0 0 3px #1d55451e;
+}
+
+.password { position: relative; }
+.password input { padding-right: 50px; }
+.password button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 48px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.submit {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 28px;
+  border-radius: 10px;
+  background: var(--forest);
+  color: white;
+  font-weight: 650;
+  cursor: pointer;
+}
+.submit:hover { background: #0c3025; }
+.panel button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+.alert {
+  margin-top: 18px;
+  background: #fff3ec;
+  color: #8d3617;
+  border-radius: 10px;
+  padding: 13px 15px;
+  font-size: .92rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .card { grid-template-columns: 100%; max-width: 450px; border-radius: 18px; }
+  .cover { padding: 24px; }
+  .cover p, .art { display: none; }
+  .panel { padding: 32px 24px; }
+}

@@ -8,7 +8,7 @@ numbered citations to inspect the retrieved passages. Scanned PDFs require OCR.
 
 Use Node.js 22.13+ and the pnpm version pinned in `package.json`. Install Docker
 with Compose v2. Create `.env` from `.env.example` if needed and configure
-`OPENROUTER_API_KEY` and available models. The Next.js app and ingestion worker
+`OPENROUTER_API_KEY` for answer generation and optional reranking. The Next.js app and ingestion worker
 must share the same database, queue, collection and document storage directory.
 
 ```sh
@@ -20,9 +20,19 @@ pnpm worker:start
 
 In a second terminal, run `pnpm dev` and open <http://localhost:3000>. The local
 app requires APP_USERNAME and APP_PASSWORD (at least 12 characters) in
-`.env` and uses Redis for sessions. Document
-text is sent to OpenRouter for embeddings. Questions and context are sent for
-generation, and optional reranking also uses the provider.
+`.env` and uses Redis for sessions. The default embedding model is
+[Xenova/multilingual-e5-small](https://huggingface.co/Xenova/multilingual-e5-small).
+Transformers.js downloads the quantized CPU model on first use (about 130 MiB)
+and caches it in `.cache/embeddings/`. Queries and passages are embedded locally
+with distinct E5 prefixes. Answer generation still sends questions and selected
+passages to OpenRouter. If enabled, reranking also sends candidate passages.
+
+Use `EMBEDDING_MODEL=Xenova/multilingual-e5-small` and
+`QDRANT_COLLECTION=document_chunks_e5_small_v1` for the local 384-dimensional
+index. Other embedding model IDs use OpenRouter. When switching models, use a
+separate collection, restart both processes and reindex the original files.
+The previous collection remains separate, including its stored passage text.
+Deleting a document only removes vectors from the currently configured collection.
 
 ## Checks
 
@@ -33,6 +43,10 @@ pnpm test
 pnpm exec playwright install chromium
 pnpm test:e2e
 ```
+
+Run `E2E_LOCAL_E5=1 pnpm test:e2e` to exercise local embeddings with simulated
+answer generation. The simulated OpenRouter embedding error test only runs
+in the default suite.
 
 The end-to-end command requires Bash and Docker. It creates a separate Compose
 project, migrates PostgreSQL, builds Next.js with Webpack, and runs Chromium at
